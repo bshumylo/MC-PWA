@@ -6,7 +6,7 @@ English · [Українська](README.uk.md)
 
 Version **1.3.3** · EspoCRM **≥ 10.0.0** · PHP **≥ 8.3** · AGPL-3.0
 
-<img width="1200" height="630" alt="mc-pwa-cover" src="https://github.com/user-attachments/assets/ea78cb9f-c1a4-4b2c-b2ee-044246da819c" />
+<img width="1200" alt="MC PWA features: installable app, push notifications, and bottom navigation" src="docs/images/mc-pwa-cover.png" />
 
 ## What it does
 

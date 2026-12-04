@@ -6,7 +6,7 @@
 
 Версія **1.3.3** · EspoCRM **≥ 10.0.0** · PHP **≥ 8.3** · AGPL-3.0
 
-<img width="1200" height="630" alt="mc-pwa-cover" src="https://github.com/user-attachments/assets/ea78cb9f-c1a4-4b2c-b2ee-044246da819c" />
+<img width="1200" alt="Можливості MC PWA: встановлення застосунку, push-сповіщення та нижня панель навігації" src="docs/images/mc-pwa-cover.png" />
 
 ## Що це робить
 
