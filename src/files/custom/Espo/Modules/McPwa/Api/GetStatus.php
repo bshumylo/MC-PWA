@@ -9,6 +9,7 @@ use Espo\Core\Api\ResponseComposer;
 use Espo\Core\Exceptions\Forbidden;
 use Espo\Core\Utils\Config;
 use Espo\Entities\User;
+use Espo\Modules\McPwa\Classes\Acl\EffectiveAdmin;
 use Espo\ORM\EntityManager;
 
 /**
@@ -27,7 +28,7 @@ class GetStatus implements Action
 
     public function process(Request $request): Response
     {
-        if (!$this->user->isAdmin()) {
+        if (!EffectiveAdmin::check($this->user)) {
             throw new Forbidden('Only administrators can read the PWA status.');
         }
 
