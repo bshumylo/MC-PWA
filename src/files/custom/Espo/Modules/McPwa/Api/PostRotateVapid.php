@@ -12,6 +12,7 @@ use Espo\Core\InjectableFactory;
 use Espo\Core\Utils\Config\ConfigWriter;
 use Espo\Core\Utils\Log;
 use Espo\Entities\User;
+use Espo\Modules\McPwa\Classes\Acl\EffectiveAdmin;
 use Espo\Modules\McPwa\Classes\Push\VapidKeyGenerator;
 use Espo\ORM\EntityManager;
 
@@ -37,7 +38,7 @@ class PostRotateVapid implements Action
             throw new Forbidden('Missing required header.');
         }
 
-        if (!$this->user->isAdmin()) {
+        if (!EffectiveAdmin::check($this->user)) {
             throw new Forbidden('Only administrators can rotate the VAPID keys.');
         }
 

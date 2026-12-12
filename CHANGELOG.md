@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- Administrator checks honour OAuth token scopes (EspoCRM 10.1+): a third-party OAuth client without the admin scope can no longer rotate the VAPID keys, read the push diagnostics or read and delete push subscriptions.
+- A scope-restricted OAuth token cannot register a push subscription, so it cannot receive the text of all notifications of the user.
+
 ## 1.3.2
 
 ### Security

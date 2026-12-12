@@ -12,6 +12,7 @@ use Espo\Core\Exceptions\Forbidden;
 use Espo\Core\Utils\Config;
 use Espo\Core\Utils\DateTime as DateTimeUtil;
 use Espo\Entities\User;
+use Espo\Modules\McPwa\Classes\Acl\EffectiveAdmin;
 use Espo\Modules\McPwa\Classes\Push\EndpointGuard;
 use Espo\ORM\EntityManager;
 
@@ -44,6 +45,12 @@ class PostSubscription implements Action
 
         if ($this->user->isPortal() || !$this->user->isRegular() && !$this->user->isAdmin()) {
             throw new Forbidden('Not allowed for this user type.');
+        }
+
+        // A scope-restricted OAuth client must not receive the text of all
+        // notifications of the user through its own push subscription.
+        if (EffectiveAdmin::hasRestrictedScopes($this->user)) {
+            throw new Forbidden('Not allowed for a scope-restricted token.');
         }
 
         $body = $request->getParsedBody();
