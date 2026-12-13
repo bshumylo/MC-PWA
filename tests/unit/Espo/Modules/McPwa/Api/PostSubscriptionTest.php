@@ -84,7 +84,12 @@ class PostSubscriptionTest extends TestCase
         $row = $this->createStub(Entity::class);
         $row->method('getId')->willReturn('sub-1');
 
-        $entityManager = $this->createEntityManager($row);
+        // The lookup is scoped to the current user: nobody can remove another
+        // user's subscription by its endpoint.
+        $entityManager = $this->createEntityManager(
+            $row,
+            ['endpoint' => self::ENDPOINT, 'userId' => 'user-1']
+        );
         // Marking the row as deleted would keep the unique endpoint hash.
         $entityManager->expects($this->never())->method('removeEntity');
 
@@ -146,16 +151,22 @@ class PostSubscriptionTest extends TestCase
     /**
      * An entity manager whose PwaSubscription lookup returns $found and counts 0 rows.
      *
+     * @param ?array<string, mixed> $expectedWhere The only lookup that must be made.
      * @return EntityManager&\PHPUnit\Framework\MockObject\MockObject
      */
-    private function createEntityManager(?Entity $found): EntityManager
+    private function createEntityManager(?Entity $found, ?array $expectedWhere = null): EntityManager
     {
         $select = $this->createStub(RDBSelectBuilder::class);
         $select->method('findOne')->willReturn($found);
         $select->method('count')->willReturn(0);
 
-        $repository = $this->createStub(RDBRepository::class);
-        $repository->method('where')->willReturn($select);
+        if ($expectedWhere !== null) {
+            $repository = $this->createMock(RDBRepository::class);
+            $repository->expects($this->once())->method('where')->with($expectedWhere)->willReturn($select);
+        } else {
+            $repository = $this->createStub(RDBRepository::class);
+            $repository->method('where')->willReturn($select);
+        }
 
         $entityManager = $this->createMock(EntityManager::class);
         $entityManager->method('getRDBRepository')->willReturn($repository);

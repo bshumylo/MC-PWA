@@ -43,6 +43,8 @@ class Dispatcher
                 $payload
             );
         } catch (ExpiredSubscriptionException) {
+            $this->log->info('McPwa: subscription ' . $subscription->getId() . ' expired, deleted.');
+
             $this->remover->remove($subscription->getId());
 
             return self::EXPIRED;

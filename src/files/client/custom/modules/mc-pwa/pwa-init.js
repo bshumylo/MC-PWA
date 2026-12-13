@@ -242,6 +242,10 @@
                                 return subscribeAndSave(false);
                             });
                     }
+
+                    if (response) {
+                        console.warn('MC PWA: subscription rejected', response.status);
+                    }
                 });
         };
 
@@ -280,12 +284,21 @@
                 var json = subscription.toJSON();
 
                 return postJson('McPwa/subscription', {action: 'unsubscribe', subscription: json})
-                    .catch(function () {})
+                    .then(function (response) {
+                        if (response && !response.ok) {
+                            console.warn('MC PWA: logout unsubscribe rejected', response.status);
+                        }
+                    })
+                    .catch(function (e) {
+                        console.warn('MC PWA: logout unsubscribe failed', e);
+                    })
                     .then(function () {
                         return subscription.unsubscribe();
                     });
             })
-            .catch(function () {});
+            .catch(function (e) {
+                console.warn('MC PWA: logout unsubscribe failed', e);
+            });
     };
 
     var watchLogout = function (registration) {

@@ -151,6 +151,11 @@ define(['views/settings/record/edit'], (Dep) => {
                         .replace('{sent}', sent)
                         .replace('{total}', total);
 
+                    if (sent < total) {
+                        // Per device: platform and status (sent, expired, error).
+                        console.warn('MC PWA test push results:', response.list);
+                    }
+
                     if (sent > 0) {
                         Espo.Ui.success(message);
                     } else {
