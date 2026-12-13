@@ -11,6 +11,7 @@ use Espo\Core\Utils\Config;
 use Espo\Core\Utils\DateTime as DateTimeUtil;
 use Espo\Core\Utils\Language;
 use Espo\Entities\User;
+use Espo\Modules\McPwa\Classes\Acl\EffectiveAdmin;
 use Espo\Modules\McPwa\Classes\Push\Dispatcher;
 use Espo\Modules\McPwa\Classes\Text;
 use Espo\ORM\EntityManager;
@@ -47,6 +48,12 @@ class PostTestPush implements Action
 
         if ($this->user->isPortal() || !$this->user->isRegular() && !$this->user->isAdmin()) {
             throw new Forbidden('Not allowed for this user type.');
+        }
+
+        // A scope-restricted OAuth client must not trigger pushes to the user's
+        // devices or read the device list of the user's subscriptions.
+        if (EffectiveAdmin::hasRestrictedScopes($this->user)) {
+            throw new Forbidden('Not allowed for a scope-restricted token.');
         }
 
         $subscriptions = iterator_to_array(
