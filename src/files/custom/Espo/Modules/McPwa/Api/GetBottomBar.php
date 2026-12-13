@@ -104,19 +104,9 @@ class GetBottomBar implements Action
 
         $type = $raw['type'] ?? null;
 
+        // Items of the v1.0.x format are converted to this format on install (AfterInstall).
         if ($type === 'url') {
             return $this->resolveUrlItem($raw);
-        }
-
-        if ($type === null && isset($raw['url'])) {
-            // Legacy v1.0.x format: {url, label, iconClass, iconColor}.
-            return $this->composeItem(
-                $raw['url'] ?? null,
-                $raw['label'] ?? null,
-                $raw['iconClass'] ?? null,
-                $raw['iconColor'] ?? null,
-                false
-            );
         }
 
         return null;
