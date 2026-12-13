@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Development
-- Build tools: `espo-extension-tools` 0.5.0 and updated npm build dependencies. The extension package is the same.
+- Build tools: `espo-extension-tools` 0.5.0 and updated npm build dependencies. The extension package is the same. Building now needs Node.js 22.18 or later.
 
 ## 1.3.4
 
