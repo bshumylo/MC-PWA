@@ -140,6 +140,29 @@ class PostSubscriptionTest extends TestCase
         $action->process($this->createRequest($this->createBody('subscribe')));
     }
 
+    public function testUnchangedOldSubscriptionIsWrittenAgain(): void
+    {
+        $values = [
+            'userId' => 'user-1',
+            'publicKey' => str_repeat('A', 87),
+            'authKey' => str_repeat('B', 22),
+            'platform' => 'Android',
+            'userAgent' => null,
+            'modifiedAt' => gmdate('Y-m-d H:i:s', time() - 13 * 3600),
+        ];
+
+        $row = $this->createStub(Entity::class);
+        $row->method('get')->willReturnCallback(fn (string $name) => $values[$name] ?? null);
+
+        // After 12 hours the record is saved again, so its date shows the browser is in use.
+        $entityManager = $this->createEntityManager($row, ['endpointHash' => hash('sha256', self::ENDPOINT)]);
+        $entityManager->expects($this->once())->method('saveEntity')->with($row);
+
+        $action = $this->createAction($this->createUser(false, null), $entityManager);
+
+        $action->process($this->createRequest($this->createBody('subscribe')));
+    }
+
     public function testBrowserOfAnotherUserIsNotTakenOver(): void
     {
         $row = $this->createStub(Entity::class);
