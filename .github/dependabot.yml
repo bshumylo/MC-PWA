@@ -14,7 +14,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     ignore:
-      # The ext-template build pins @babel/core 7; Babel 8 plugins fail npm ci (ERESOLVE).
+      # Babel comes from espo-extension-tools; its version follows that package, not Dependabot.
       - dependency-name: "@babel/*"
         update-types: ["version-update:semver-major"]
 
