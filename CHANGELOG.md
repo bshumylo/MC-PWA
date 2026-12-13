@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed
+- Less work on the server and in the browser; the behavior for users is the same:
+  - The subscription is found by its indexed hash, not by the endpoint text. On upgrade, old subscriptions (before 1.1) get the hash; a second row of the same browser is removed.
+  - The reminder job reads at most 500 reminders per run and loads each user and time zone once.
+  - The login page sends no requests every 15-20 seconds: the subscription and the bottom bar wait for the login.
+  - The browser sends its subscription again only when it or the user changed, or after 12 hours, not on every page load.
+  - The placeholder icon is drawn once and then read from the cache.
+
 ### Fixed
 - Subscribing again with a browser whose old subscription was removed (logout, a deactivated user, an admin delete) could fail with a server error (500): removed subscriptions are now deleted from the database, and old rows that were only marked as deleted are cleaned up on the next subscribe and by the daily cleanup job.
 - *Send test push* in the admin UI now shows the server's error message when the test push fails.

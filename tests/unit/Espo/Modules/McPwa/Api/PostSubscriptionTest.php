@@ -88,7 +88,7 @@ class PostSubscriptionTest extends TestCase
         // user's subscription by its endpoint.
         $entityManager = $this->createEntityManager(
             $row,
-            ['endpoint' => self::ENDPOINT, 'userId' => 'user-1']
+            ['endpointHash' => hash('sha256', self::ENDPOINT), 'userId' => 'user-1']
         );
         // Marking the row as deleted would keep the unique endpoint hash.
         $entityManager->expects($this->never())->method('removeEntity');
@@ -99,6 +99,21 @@ class PostSubscriptionTest extends TestCase
         $action = $this->createAction($this->createUser(false, null), $entityManager, $remover);
 
         $action->process($this->createRequest($this->createBody('unsubscribe')));
+    }
+
+    public function testSubscribeFindsTheBrowserByTheIndexedHash(): void
+    {
+        $row = $this->createStub(Entity::class);
+        $row->method('get')->willReturnCallback(fn (string $name) => $name === 'userId' ? 'user-1' : null);
+
+        // The endpoint column (text) has no index; the hash column has a unique index.
+        $entityManager = $this->createEntityManager($row, ['endpointHash' => hash('sha256', self::ENDPOINT)]);
+        $entityManager->expects($this->once())->method('saveEntity')->with($row);
+        $entityManager->expects($this->never())->method('createEntity');
+
+        $action = $this->createAction($this->createUser(false, null), $entityManager);
+
+        $action->process($this->createRequest($this->createBody('subscribe')));
     }
 
     public function testNewSubscriptionPurgesAMarkedRowWithTheSameEndpointFirst(): void

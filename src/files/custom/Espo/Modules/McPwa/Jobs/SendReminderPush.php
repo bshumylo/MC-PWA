@@ -30,6 +30,9 @@ use Espo\ORM\EntityManager;
  * window is persisted in the internal config parameter
  * `pwaReminderPushCheckedAt` (only when at least one reminder was found,
  * to avoid rewriting the config file every minute).
+ *
+ * One run handles at most MAX_REMINDERS_PER_RUN reminders; the rest are
+ * picked up by the next run (the checkpoint stops at the last handled one).
  */
 class SendReminderPush implements JobDataLess
 {
@@ -37,6 +40,14 @@ class SendReminderPush implements JobDataLess
     private const MAX_WINDOW_SECONDS = 600;
 
     private const BODY_MAX_LENGTH = 160;
+
+    private const MAX_REMINDERS_PER_RUN = 500;
+
+    /** @var array<string, ?User> Users loaded in this run. */
+    private array $users = [];
+
+    /** @var array<string, string> Time zones of users, loaded in this run. */
+    private array $timeZones = [];
 
     public function __construct(
         private Config $config,
@@ -68,29 +79,39 @@ class SendReminderPush implements JobDataLess
 
         $from = gmdate('Y-m-d H:i:s', $fromTs);
 
-        $reminders = $this->entityManager
-            ->getRDBRepository('Reminder')
-            ->where([
-                'type' => 'Popup',
-                'remindAt>' => $from,
-                'remindAt<=' => $to,
-            ])
-            ->find();
+        $this->users = [];
+        $this->timeZones = [];
 
-        $found = false;
+        $reminders = iterator_to_array(
+            $this->entityManager
+                ->getRDBRepository('Reminder')
+                ->where([
+                    'type' => 'Popup',
+                    'remindAt>' => $from,
+                    'remindAt<=' => $to,
+                ])
+                ->order('remindAt')
+                ->limit(0, self::MAX_REMINDERS_PER_RUN)
+                ->find(),
+            false
+        );
+
+        if (count($reminders) === self::MAX_REMINDERS_PER_RUN) {
+            [$reminders, $to] = $this->cutAtLastTime($reminders, $to);
+        }
+
+        $found = $reminders !== [];
 
         $subscriptionsByUser = [];
 
         foreach ($reminders as $reminder) {
-            $found = true;
-
             $userId = $reminder->get('userId');
 
             if (!$userId) {
                 continue;
             }
 
-            $user = $this->entityManager->getEntityById('User', $userId);
+            $user = $this->getUser($userId);
 
             if (!$user instanceof User || !$user->isActive() || $user->isPortal()) {
                 continue;
@@ -141,6 +162,45 @@ class SendReminderPush implements JobDataLess
             $configWriter->set('pwaReminderPushCheckedAt', $to);
             $configWriter->save();
         }
+    }
+
+    /**
+     * A full batch can end in the middle of one second. The reminders of that last second
+     * are left to the next run, and the checkpoint stops before them, so none is lost or sent twice.
+     *
+     * @param list<Entity> $reminders Sorted by remindAt.
+     * @return array{list<Entity>, string} The reminders to handle now and the new checkpoint.
+     */
+    private function cutAtLastTime(array $reminders, string $to): array
+    {
+        $lastTime = (string) $reminders[count($reminders) - 1]->get('remindAt');
+
+        $before = array_values(array_filter(
+            $reminders,
+            fn (Entity $reminder) => (string) $reminder->get('remindAt') !== $lastTime
+        ));
+
+        if ($before === []) {
+            // The whole batch has one time; take it, the rest of that second is skipped.
+            $this->log->warning(
+                'McPwa: more than ' . self::MAX_REMINDERS_PER_RUN . " popup reminders at $lastTime; some are skipped."
+            );
+
+            return [$reminders, $lastTime];
+        }
+
+        return [$before, (string) $before[count($before) - 1]->get('remindAt')];
+    }
+
+    private function getUser(string $userId): ?User
+    {
+        if (!array_key_exists($userId, $this->users)) {
+            $user = $this->entityManager->getEntityById('User', $userId);
+
+            $this->users[$userId] = $user instanceof User ? $user : null;
+        }
+
+        return $this->users[$userId];
     }
 
     /**
@@ -210,17 +270,7 @@ class SendReminderPush implements JobDataLess
     private function formatDateForUser(string $utcDateTime, string $userId): string
     {
         try {
-            $timeZone = null;
-
-            $preferences = $this->entityManager->getEntityById('Preferences', $userId);
-
-            if ($preferences) {
-                $timeZone = $preferences->get('timeZone');
-            }
-
-            if (!$timeZone) {
-                $timeZone = $this->config->get('timeZone') ?: 'UTC';
-            }
+            $timeZone = $this->getTimeZone($userId);
 
             $dt = new \DateTimeImmutable($utcDateTime, new \DateTimeZone('UTC'));
 
@@ -230,5 +280,20 @@ class SendReminderPush implements JobDataLess
         } catch (\Throwable) {
             return '';
         }
+    }
+
+    private function getTimeZone(string $userId): string
+    {
+        if (!array_key_exists($userId, $this->timeZones)) {
+            $preferences = $this->entityManager->getEntityById('Preferences', $userId);
+
+            $this->timeZones[$userId] = (string) (
+                ($preferences ? $preferences->get('timeZone') : null) ?:
+                $this->config->get('timeZone') ?:
+                'UTC'
+            );
+        }
+
+        return $this->timeZones[$userId];
     }
 }

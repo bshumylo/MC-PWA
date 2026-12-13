@@ -114,9 +114,12 @@ class PostSubscription implements Action
 
         $userId = $this->user->getId();
 
+        $endpointHash = hash('sha256', $endpoint);
+
+        // The hash column has a unique index; the endpoint column (text) has none.
         $existing = $this->entityManager
             ->getRDBRepository('PwaSubscription')
-            ->where(['endpoint' => $endpoint])
+            ->where(['endpointHash' => $endpointHash])
             ->findOne();
 
         // An endpoint identifies a single browser/device. A row that belongs to a
@@ -130,7 +133,7 @@ class PostSubscription implements Action
             $existing->setMultiple([
                 'publicKey' => $p256dh,
                 'authKey' => $auth,
-                'endpointHash' => hash('sha256', $endpoint),
+                'endpointHash' => $endpointHash,
                 'platform' => $platform,
                 'userAgent' => $userAgent,
                 'modifiedAt' => $now,
@@ -151,13 +154,13 @@ class PostSubscription implements Action
         }
 
         // A row marked as deleted still holds the unique endpoint hash.
-        $this->remover->purgeMarkedDeleted(hash('sha256', $endpoint));
+        $this->remover->purgeMarkedDeleted($endpointHash);
 
         $this->entityManager->createEntity('PwaSubscription', [
             'name' => trim(($this->user->getUserName() ?? '') . ' / ' . ($platform ?? 'unknown')),
             'userId' => $userId,
             'endpoint' => $endpoint,
-            'endpointHash' => hash('sha256', $endpoint),
+            'endpointHash' => $endpointHash,
             'publicKey' => $p256dh,
             'authKey' => $auth,
             'platform' => $platform,
@@ -174,7 +177,7 @@ class PostSubscription implements Action
         $subscription = $this->entityManager
             ->getRDBRepository('PwaSubscription')
             ->where([
-                'endpoint' => $endpoint,
+                'endpointHash' => hash('sha256', $endpoint),
                 'userId' => $this->user->getId(),
             ])
             ->findOne();
