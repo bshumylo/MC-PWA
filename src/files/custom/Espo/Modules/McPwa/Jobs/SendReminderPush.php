@@ -167,6 +167,7 @@ class SendReminderPush implements JobDataLess
     /**
      * A full batch can end in the middle of one second. The reminders of that last second
      * are left to the next run, and the checkpoint stops before them, so none is lost or sent twice.
+     * If the whole batch is one second, all reminders of that second are read now.
      *
      * @param list<Entity> $reminders Sorted by remindAt.
      * @return array{list<Entity>, string} The reminders to handle now and the new checkpoint.
@@ -181,12 +182,18 @@ class SendReminderPush implements JobDataLess
         ));
 
         if ($before === []) {
-            // The whole batch has one time; take it, the rest of that second is skipped.
-            $this->log->warning(
-                'McPwa: more than ' . self::MAX_REMINDERS_PER_RUN . " popup reminders at $lastTime; some are skipped."
+            $all = iterator_to_array(
+                $this->entityManager
+                    ->getRDBRepository('Reminder')
+                    ->where([
+                        'type' => 'Popup',
+                        'remindAt' => $lastTime,
+                    ])
+                    ->find(),
+                false
             );
 
-            return [$reminders, $lastTime];
+            return [$all, $lastTime];
         }
 
         return [$before, (string) $before[count($before) - 1]->get('remindAt')];

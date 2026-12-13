@@ -80,7 +80,10 @@ class AfterInstall
             $container->getByClass(InjectableFactory::class)->create($class)->run();
         } catch (\Throwable $e) {
             $container->getByClass(\Espo\Core\Utils\Log::class)
-                ->warning('McPwa: endpoint hash backfill failed: ' . $e->getMessage());
+                ->warning(
+                    'McPwa: endpoint hash backfill failed; the daily cleanup job tries again: ' . $e->getMessage(),
+                    ['exception' => $e]
+                );
         }
     }
 

@@ -15,6 +15,7 @@ use Espo\Entities\User;
 use Espo\Modules\McPwa\Classes\Acl\EffectiveAdmin;
 use Espo\Modules\McPwa\Classes\Push\EndpointGuard;
 use Espo\Modules\McPwa\Classes\Push\SubscriptionRemover;
+use Espo\ORM\Entity;
 use Espo\ORM\EntityManager;
 
 /**
@@ -25,6 +26,9 @@ class PostSubscription implements Action
 {
     private const MAX_SUBSCRIPTIONS_PER_USER = 10;
     private const MAX_ENDPOINT_LENGTH = 2000;
+
+    /** The browser sends its subscription on each page load; an unchanged record is written at most this often. */
+    private const REFRESH_INTERVAL = 12 * 3600;
 
     public function __construct(
         private Config $config,
@@ -129,6 +133,10 @@ class PostSubscription implements Action
             throw new Conflict('Endpoint is registered for another user.');
         }
 
+        if ($existing && $this->isUnchanged($existing, $p256dh, $auth, $platform, $userAgent)) {
+            return;
+        }
+
         if ($existing) {
             $existing->setMultiple([
                 'publicKey' => $p256dh,
@@ -185,6 +193,28 @@ class PostSubscription implements Action
         if ($subscription) {
             $this->remover->remove($subscription->getId());
         }
+    }
+
+    private function isUnchanged(
+        Entity $existing,
+        string $p256dh,
+        string $auth,
+        ?string $platform,
+        ?string $userAgent,
+    ): bool {
+        if (
+            $existing->get('publicKey') !== $p256dh ||
+            $existing->get('authKey') !== $auth ||
+            $existing->get('platform') !== $platform ||
+            $existing->get('userAgent') !== $userAgent
+        ) {
+            return false;
+        }
+
+        $modifiedAt = $existing->get('modifiedAt');
+        $modifiedTs = is_string($modifiedAt) ? strtotime($modifiedAt . ' UTC') : false;
+
+        return $modifiedTs !== false && $modifiedTs > time() - self::REFRESH_INTERVAL;
     }
 
     private function sanitize(mixed $value, int $maxLength): ?string

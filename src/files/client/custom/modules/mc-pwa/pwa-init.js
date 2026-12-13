@@ -53,7 +53,10 @@
                         auth.loggedIn = true;
                         auth.userId = userId;
 
-                        window.dispatchEvent(new Event('mc-pwa:login'));
+                        // After the CRM's own handlers, which set the session cookie.
+                        window.setTimeout(function () {
+                            window.dispatchEvent(new Event('mc-pwa:login'));
+                        }, 0);
                     });
                 }
             } catch (e) {}
@@ -95,11 +98,8 @@
     var pushDone = false;
     var subscribeInProgress = false;
     var retries = 0;
+    var subscribedUserId = null;
 
-    // The server keeps the subscription. The client sends it again only when the browser
-    // subscription or the user changed, or after this time, to refresh the server record.
-    var SUBSCRIPTION_KEY = 'mcPwaSubscription';
-    var RESEND_AFTER = 12 * 3600 * 1000;
     var MAX_RETRIES = 3;
     var RETRY_DELAY = 60000;
 
@@ -246,40 +246,6 @@
         return true;
     };
 
-    var readSentSubscription = function () {
-        try {
-            return JSON.parse(LS.getItem(SUBSCRIPTION_KEY) || 'null');
-        } catch (e) {
-            return null;
-        }
-    };
-
-    var isAlreadySent = function (subscription) {
-        var sent = readSentSubscription();
-
-        return !!(
-            sent &&
-            auth.userId &&
-            sent.userId === auth.userId &&
-            sent.endpoint === subscription.endpoint &&
-            Date.now() - sent.at < RESEND_AFTER
-        );
-    };
-
-    var rememberSent = function (subscription) {
-        if (!auth.userId) {
-            LS.removeItem(SUBSCRIPTION_KEY);
-
-            return;
-        }
-
-        LS.setItem(SUBSCRIPTION_KEY, JSON.stringify({
-            endpoint: subscription.endpoint,
-            userId: auth.userId,
-            at: Date.now(),
-        }));
-    };
-
     // A network error or a server error is tried again a few times; a refusal (4xx) is not.
     var retryLater = function (registration) {
         if (retries >= MAX_RETRIES) {
@@ -321,32 +287,19 @@
                     applicationServerKey: serverKey,
                 })
                 .then(function (subscription) {
-                    if (isAlreadySent(subscription)) {
-                        pushDone = true;
-
-                        return null;
-                    }
-
+                    // Sent once per page load: the server re-creates its record if it was removed.
+                    // The server does not write an unchanged record again (see PostSubscription).
                     return postJson('McPwa/subscription', {
                         action: 'subscribe',
                         subscription: subscription.toJSON(),
                         platform: getPlatform(),
                         userAgent: navigator.userAgent.substring(0, 250),
-                    }).then(function (response) {
-                        if (response.ok) {
-                            rememberSent(subscription);
-                        }
-
-                        return response;
                     });
                 })
                 .then(function (response) {
-                    if (!response) {
-                        return;
-                    }
-
                     if (response.ok) {
                         pushDone = true;
+                        subscribedUserId = auth.userId;
 
                         return;
                     }
@@ -354,7 +307,7 @@
                     // 409: the browser's subscription still belongs to the previous user of this
                     // device (their session ended without a logout). Drop it, so the device stops
                     // showing their notifications, and subscribe once more for the current user.
-                    // Only one immediate retry; after that the 20-second timer takes over.
+                    // Only one immediate retry; the next attempt comes with the next login or page load.
                     if (mayReplace && response.status === 409) {
                         return registration.pushManager.getSubscription()
                             .then(function (old) {
@@ -401,8 +354,7 @@
     var unsubscribeOnLogout = function (registration) {
         pushDone = false;
         retries = 0;
-
-        LS.removeItem(SUBSCRIPTION_KEY);
+        subscribedUserId = null;
 
         registration.pushManager.getSubscription()
             .then(function (subscription) {
@@ -436,6 +388,12 @@
         });
 
         window.addEventListener('mc-pwa:login', function () {
+            // Another user logged in on this page (the session ended without a logout).
+            if (auth.userId !== subscribedUserId) {
+                pushDone = false;
+                retries = 0;
+            }
+
             subscribeToPush(registration);
         });
 

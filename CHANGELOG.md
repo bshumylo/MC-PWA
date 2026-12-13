@@ -7,7 +7,7 @@
   - The subscription is found by its indexed hash, not by the endpoint text. On upgrade, old subscriptions (before 1.1) get the hash; a second row of the same browser is removed.
   - The reminder job reads at most 500 reminders per run and loads each user and time zone once.
   - The login page sends no requests every 15-20 seconds: the subscription and the bottom bar wait for the login.
-  - The browser sends its subscription again only when it or the user changed, or after 12 hours, not on every page load.
+  - The server writes an unchanged push subscription at most once in 12 hours, not on every page load.
   - The placeholder icon is drawn once and then read from the cache.
 
 ### Fixed

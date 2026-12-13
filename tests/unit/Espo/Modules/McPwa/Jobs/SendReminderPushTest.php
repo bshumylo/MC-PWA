@@ -47,7 +47,7 @@ class SendReminderPushTest extends TestCase
         $this->createJob($entityManager, $writer)->run();
     }
 
-    public function testFullBatchOfOneSecondIsTakenWhole(): void
+    public function testFullBatchOfOneSecondReadsTheWholeSecond(): void
     {
         $reminders = [];
 
@@ -55,16 +55,75 @@ class SendReminderPushTest extends TestCase
             $reminders[] = $this->createReminder('2026-12-13 10:00:00', null);
         }
 
-        $entityManager = $this->createEntityManager($reminders);
+        $wheres = [];
+
+        $entityManager = $this->createEntityManager($reminders, $wheres);
         $entityManager->expects($this->never())->method('getEntityById');
 
         $writer = $this->createMock(ConfigWriter::class);
         $writer->expects($this->once())->method('set')->with('pwaReminderPushCheckedAt', '2026-12-13 10:00:00');
 
-        $log = $this->createMock(Log::class);
-        $log->expects($this->once())->method('warning')->with($this->stringContains('some are skipped'));
+        $this->createJob($entityManager, $writer)->run();
 
-        $this->createJob($entityManager, $writer, $log)->run();
+        // The second query has no limit, so no reminder of that second is skipped.
+        $this->assertCount(2, $wheres);
+        $this->assertSame(['type' => 'Popup', 'remindAt' => '2026-12-13 10:00:00'], $wheres[1]);
+    }
+
+    public function testQueryIsSortedAndLimited(): void
+    {
+        $select = $this->createMock(RDBSelectBuilder::class);
+        $select->expects($this->once())->method('order')->with('remindAt')->willReturnSelf();
+        $select->expects($this->once())->method('limit')->with(0, self::LIMIT)->willReturnSelf();
+        $select->method('find')->willReturn(new EntityCollection([]));
+
+        $repository = $this->createStub(RDBRepository::class);
+        $repository->method('where')->willReturn($select);
+
+        $entityManager = $this->createStub(EntityManager::class);
+        $entityManager->method('getRDBRepository')->willReturn($repository);
+
+        $this->createJob($entityManager, $this->createStub(ConfigWriter::class))->run();
+    }
+
+    public function testDueReminderIsDelivered(): void
+    {
+        $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn('user-1');
+        $user->method('isActive')->willReturn(true);
+        $user->method('isPortal')->willReturn(false);
+
+        $subscription = $this->createStub(Entity::class);
+
+        $reminder = $this->createReminder('2026-12-13 10:00:00', 'user-1');
+
+        $select = $this->createStub(RDBSelectBuilder::class);
+        $select->method('order')->willReturnSelf();
+        $select->method('limit')->willReturnSelf();
+        $select->method('find')->willReturnOnConsecutiveCalls(
+            new EntityCollection([$reminder]),
+            new EntityCollection([$subscription])
+        );
+
+        $repository = $this->createStub(RDBRepository::class);
+        $repository->method('where')->willReturn($select);
+
+        $entityManager = $this->createStub(EntityManager::class);
+        $entityManager->method('getRDBRepository')->willReturn($repository);
+        $entityManager->method('getEntityById')->willReturn($user);
+
+        $preferences = $this->createStub(UserPreferences::class);
+        $preferences->method('isAllowed')->willReturn(true);
+
+        $dispatcher = $this->createMock(Dispatcher::class);
+        $dispatcher->expects($this->once())
+            ->method('deliver')
+            ->with($subscription, $this->stringContains('espo-reminder-'));
+
+        $writer = $this->createMock(ConfigWriter::class);
+        $writer->expects($this->once())->method('set')->with('pwaReminderPushCheckedAt', $this->isString());
+
+        $this->createJob($entityManager, $writer, null, $dispatcher, $preferences)->run();
     }
 
     public function testEachUserIsLoadedOnce(): void
@@ -102,17 +161,22 @@ class SendReminderPushTest extends TestCase
 
     /**
      * @param list<Entity> $reminders
+     * @param array<int, mixed> $wheres Collects the where clauses of the Reminder queries.
      * @return EntityManager&\PHPUnit\Framework\MockObject\MockObject
      */
-    private function createEntityManager(array $reminders): EntityManager
+    private function createEntityManager(array $reminders, array &$wheres = []): EntityManager
     {
         $select = $this->createStub(RDBSelectBuilder::class);
         $select->method('order')->willReturnSelf();
         $select->method('limit')->willReturnSelf();
-        $select->method('find')->willReturn(new EntityCollection($reminders));
+        $select->method('find')->willReturnCallback(fn () => new EntityCollection($reminders));
 
         $repository = $this->createStub(RDBRepository::class);
-        $repository->method('where')->willReturn($select);
+        $repository->method('where')->willReturnCallback(function ($where) use (&$wheres, $select) {
+            $wheres[] = $where;
+
+            return $select;
+        });
 
         $entityManager = $this->createMock(EntityManager::class);
         $entityManager->method('getRDBRepository')->willReturn($repository);
@@ -120,8 +184,13 @@ class SendReminderPushTest extends TestCase
         return $entityManager;
     }
 
-    private function createJob(EntityManager $entityManager, ConfigWriter $writer, ?Log $log = null): SendReminderPush
-    {
+    private function createJob(
+        EntityManager $entityManager,
+        ConfigWriter $writer,
+        ?Log $log = null,
+        ?Dispatcher $dispatcher = null,
+        ?UserPreferences $preferences = null,
+    ): SendReminderPush {
         $config = $this->createStub(Config::class);
         $config->method('get')->willReturnCallback(
             fn (string $name) => in_array($name, ['pwaEnabled', 'pwaPushEnabled'], true) ? true : null
@@ -133,8 +202,8 @@ class SendReminderPushTest extends TestCase
         return new SendReminderPush(
             $config,
             $entityManager,
-            $this->createStub(Dispatcher::class),
-            $this->createStub(UserPreferences::class),
+            $dispatcher ?? $this->createStub(Dispatcher::class),
+            $preferences ?? $this->createStub(UserPreferences::class),
             $this->createStub(Language::class),
             $log ?? $this->createStub(Log::class),
             $factory,
