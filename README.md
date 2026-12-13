@@ -4,7 +4,7 @@
 
 English · [Українська](README.uk.md)
 
-Version **1.3.3** · EspoCRM **≥ 10.0.0** · PHP **≥ 8.3** · AGPL-3.0
+Version **1.3.4** · EspoCRM **≥ 10.0.0** · PHP **≥ 8.3** · AGPL-3.0
 
 <img width="1200" alt="MC PWA features: installable app, push notifications, and bottom navigation" src="docs/images/mc-pwa-cover.png" />
 
@@ -28,7 +28,7 @@ Version **1.3.3** · EspoCRM **≥ 10.0.0** · PHP **≥ 8.3** · AGPL-3.0
 
 ## Installation
 
-1. Download `mc-pwa-1.3.3.zip` from [Releases](../../releases/latest). Do not use the automatic "Source code (zip)" file: it cannot be installed.
+1. Download `mc-pwa-1.3.4.zip` from [Releases](../../releases/latest). Do not use the automatic "Source code (zip)" file: it cannot be installed.
 2. In EspoCRM open **Administration → Extensions → Upload**, choose the ZIP, then click **Install**. The installer rebuilds the system itself. Run **Administration → Rebuild** only if something looks wrong.
 3. Open **Administration → PWA → PWA Settings**. Turn on PWA and, if you want them, push notifications and the bottom navigation bar.
 
@@ -41,6 +41,7 @@ The push keys (VAPID) are created automatically during installation. The private
 3. Version notes:
    - From **1.0.x**: bottom bar buttons saved in the old format are converted automatically.
    - **1.3.2**: no manual steps. The installer rebuilds the system itself. Since this version, when another user opens the app on a shared device, the old subscription is replaced with one for the new user (see Security).
+   - **1.3.4**: no manual steps and no database change. The installer fills in a missing field on push subscriptions saved before 1.1; the daily cleanup job (03:30) does it again if needed.
 
 ## Settings
 
