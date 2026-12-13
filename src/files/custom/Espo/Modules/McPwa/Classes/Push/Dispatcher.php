@@ -27,6 +27,7 @@ class Dispatcher
         private WebPushSender $sender,
         private EntityManager $entityManager,
         private Log $log,
+        private SubscriptionRemover $remover,
     ) {}
 
     /**
@@ -42,7 +43,7 @@ class Dispatcher
                 $payload
             );
         } catch (ExpiredSubscriptionException) {
-            $this->entityManager->removeEntity($subscription);
+            $this->remover->remove($subscription->getId());
 
             return self::EXPIRED;
         } catch (Throwable $e) {

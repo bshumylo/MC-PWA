@@ -8,17 +8,25 @@ use Espo\Core\Exceptions\Forbidden;
 use Espo\Core\Utils\Config;
 use Espo\Entities\User;
 use Espo\Modules\McPwa\Api\PostSubscription;
+use Espo\Modules\McPwa\Classes\Push\SubscriptionRemover;
+use Espo\ORM\Entity;
 use Espo\ORM\EntityManager;
+use Espo\ORM\Repository\RDBRepository;
+use Espo\ORM\Repository\RDBSelectBuilder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
 /**
- * A scope-restricted OAuth token must not register a push subscription:
- * the subscription would receive the text of all notifications of the user.
+ * - A scope-restricted OAuth token must not register a push subscription:
+ *   the subscription would receive the text of all notifications of the user.
+ * - Rows are deleted for real, and a row only marked as deleted is purged
+ *   before the same endpoint subscribes again (unique endpoint hash).
  */
 class PostSubscriptionTest extends TestCase
 {
+    private const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc123';
+
     /**
      * @return array<string, array{bool, array<int, string>}>
      */
@@ -44,7 +52,7 @@ class PostSubscriptionTest extends TestCase
         $this->expectException(Forbidden::class);
         $this->expectExceptionMessage('Not allowed for a scope-restricted token.');
 
-        $action->process($this->createRequest());
+        $action->process($this->createRequest(new stdClass()));
     }
 
     /**
@@ -68,7 +76,55 @@ class PostSubscriptionTest extends TestCase
         $this->expectException(BadRequest::class);
         $this->expectExceptionMessage('Invalid endpoint.');
 
-        $action->process($this->createRequest());
+        $action->process($this->createRequest(new stdClass()));
+    }
+
+    public function testUnsubscribeDeletesTheRowForReal(): void
+    {
+        $row = $this->createStub(Entity::class);
+        $row->method('getId')->willReturn('sub-1');
+
+        $entityManager = $this->createEntityManager($row);
+        // Marking the row as deleted would keep the unique endpoint hash.
+        $entityManager->expects($this->never())->method('removeEntity');
+
+        $remover = $this->createMock(SubscriptionRemover::class);
+        $remover->expects($this->once())->method('remove')->with('sub-1');
+
+        $action = $this->createAction($this->createUser(false, null), $entityManager, $remover);
+
+        $action->process($this->createRequest($this->createBody('unsubscribe')));
+    }
+
+    public function testNewSubscriptionPurgesAMarkedRowWithTheSameEndpointFirst(): void
+    {
+        $calls = [];
+
+        $entityManager = $this->createEntityManager(null);
+        $entityManager->expects($this->once())
+            ->method('createEntity')
+            ->willReturnCallback(function (string $entityType, array $data) use (&$calls) {
+                $calls[] = 'create:' . $data['endpointHash'];
+
+                return $this->createStub(Entity::class);
+            });
+
+        $remover = $this->createMock(SubscriptionRemover::class);
+        $remover->expects($this->once())
+            ->method('purgeMarkedDeleted')
+            ->willReturnCallback(function (?string $hash) use (&$calls) {
+                $calls[] = 'purge:' . $hash;
+
+                return 1;
+            });
+
+        $action = $this->createAction($this->createUser(false, null), $entityManager, $remover);
+
+        $action->process($this->createRequest($this->createBody('subscribe')));
+
+        $hash = hash('sha256', self::ENDPOINT);
+
+        $this->assertSame(['purge:' . $hash, 'create:' . $hash], $calls);
     }
 
     /**
@@ -77,6 +133,8 @@ class PostSubscriptionTest extends TestCase
     private function createUser(bool $isAdmin, ?array $scopes): User
     {
         $user = $this->createStub(User::class);
+        $user->method('getId')->willReturn('user-1');
+        $user->method('getUserName')->willReturn('jdoe');
         $user->method('isPortal')->willReturn(false);
         $user->method('isRegular')->willReturn(!$isAdmin);
         $user->method('isAdmin')->willReturn($isAdmin);
@@ -85,23 +143,66 @@ class PostSubscriptionTest extends TestCase
         return $user;
     }
 
-    private function createAction(User $user): PostSubscription
+    /**
+     * An entity manager whose PwaSubscription lookup returns $found and counts 0 rows.
+     *
+     * @return EntityManager&\PHPUnit\Framework\MockObject\MockObject
+     */
+    private function createEntityManager(?Entity $found): EntityManager
     {
+        $select = $this->createStub(RDBSelectBuilder::class);
+        $select->method('findOne')->willReturn($found);
+        $select->method('count')->willReturn(0);
+
+        $repository = $this->createStub(RDBRepository::class);
+        $repository->method('where')->willReturn($select);
+
+        $entityManager = $this->createMock(EntityManager::class);
+        $entityManager->method('getRDBRepository')->willReturn($repository);
+
+        return $entityManager;
+    }
+
+    private function createAction(
+        User $user,
+        ?EntityManager $entityManager = null,
+        ?SubscriptionRemover $remover = null,
+    ): PostSubscription {
         $config = $this->createStub(Config::class);
         $config->method('get')->willReturnCallback(
             fn (string $name) => in_array($name, ['pwaEnabled', 'pwaPushEnabled'], true) ? true : null
         );
 
-        return new PostSubscription($config, $this->createStub(EntityManager::class), $user);
+        return new PostSubscription(
+            $config,
+            $entityManager ?? $this->createStub(EntityManager::class),
+            $user,
+            $remover ?? $this->createStub(SubscriptionRemover::class),
+        );
     }
 
-    private function createRequest(): Request
+    private function createBody(string $action): stdClass
+    {
+        return (object) [
+            'action' => $action,
+            'subscription' => (object) [
+                'endpoint' => self::ENDPOINT,
+                'keys' => (object) [
+                    'p256dh' => str_repeat('A', 87),
+                    'auth' => str_repeat('B', 22),
+                ],
+            ],
+            'platform' => 'Android',
+        ];
+    }
+
+    private function createRequest(stdClass $body): Request
     {
         $request = $this->createStub(Request::class);
         $request->method('getHeader')->willReturnCallback(
             fn (string $name) => $name === 'X-Requested-With' ? 'XMLHttpRequest' : null
         );
-        $request->method('getParsedBody')->willReturn(new stdClass());
+        $request->method('getParsedBody')->willReturn($body);
 
         return $request;
     }

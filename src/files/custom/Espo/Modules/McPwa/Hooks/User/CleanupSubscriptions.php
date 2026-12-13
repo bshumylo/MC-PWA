@@ -4,8 +4,8 @@ namespace Espo\Modules\McPwa\Hooks\User;
 
 use Espo\Core\Hook\Hook\AfterRemove;
 use Espo\Core\Hook\Hook\AfterSave;
+use Espo\Modules\McPwa\Classes\Push\SubscriptionRemover;
 use Espo\ORM\Entity;
-use Espo\ORM\EntityManager;
 use Espo\ORM\Repository\Option\RemoveOptions;
 use Espo\ORM\Repository\Option\SaveOptions;
 
@@ -21,7 +21,7 @@ class CleanupSubscriptions implements AfterSave, AfterRemove
     public static int $order = 20;
 
     public function __construct(
-        private EntityManager $entityManager,
+        private SubscriptionRemover $remover,
     ) {}
 
     public function afterSave(Entity $entity, SaveOptions $options): void
@@ -40,13 +40,6 @@ class CleanupSubscriptions implements AfterSave, AfterRemove
 
     private function removeSubscriptions(string $userId): void
     {
-        $subscriptions = $this->entityManager
-            ->getRDBRepository('PwaSubscription')
-            ->where(['userId' => $userId])
-            ->find();
-
-        foreach ($subscriptions as $subscription) {
-            $this->entityManager->removeEntity($subscription);
-        }
+        $this->remover->removeForUser($userId);
     }
 }
