@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Development
+- Build tools: `espo-extension-tools` 0.5.0 and updated npm build dependencies. The extension package is the same.
+
 ## 1.3.4
 
 ### Changed
