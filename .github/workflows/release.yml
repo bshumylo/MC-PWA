@@ -42,8 +42,9 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # GH_TOKEN can write to the repository. It is set only on the steps that
+    # call `gh`, so third-party build code (npm ci, node build) cannot read it.
     env:
-      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,6 +81,8 @@ jobs:
 
       - name: Skip if the release exists
         id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
             echo "Release ${{ steps.version.outputs.tag }} already exists. Nothing to do."
@@ -132,6 +135,7 @@ jobs:
       - name: Create the tag and the release
         if: steps.exists.outputs.exists == 'false'
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
           ZIP: ${{ steps.build.outputs.zip }}
           SHA256: ${{ steps.build.outputs.sha256 }}

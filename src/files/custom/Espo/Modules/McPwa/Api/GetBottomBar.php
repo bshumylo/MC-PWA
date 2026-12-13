@@ -12,6 +12,7 @@ use Espo\Core\Utils\Config;
 use Espo\Core\Utils\Language;
 use Espo\Core\Utils\Metadata;
 use Espo\Entities\User;
+use Espo\Modules\McPwa\Classes\Acl\EffectiveAdmin;
 use Espo\Modules\McPwa\Classes\Text;
 use Throwable;
 
@@ -155,7 +156,7 @@ class GetBottomBar implements Action
      */
     private function resolveUrlItem(array $raw): ?array
     {
-        if (!empty($raw['onlyAdmin']) && !$this->user->isAdmin()) {
+        if (!empty($raw['onlyAdmin']) && !EffectiveAdmin::check($this->user)) {
             return null;
         }
 

@@ -21,7 +21,7 @@ class AdminOnlyChecker implements AccessChecker, AccessEntityCREDChecker
 {
     public function check(User $user, ScopeData $data): bool
     {
-        return $user->isAdmin();
+        return EffectiveAdmin::check($user);
     }
 
     public function checkCreate(User $user, ScopeData $data): bool
@@ -31,7 +31,7 @@ class AdminOnlyChecker implements AccessChecker, AccessEntityCREDChecker
 
     public function checkRead(User $user, ScopeData $data): bool
     {
-        return $user->isAdmin();
+        return EffectiveAdmin::check($user);
     }
 
     public function checkEdit(User $user, ScopeData $data): bool
@@ -41,7 +41,7 @@ class AdminOnlyChecker implements AccessChecker, AccessEntityCREDChecker
 
     public function checkDelete(User $user, ScopeData $data): bool
     {
-        return $user->isAdmin();
+        return EffectiveAdmin::check($user);
     }
 
     public function checkEntityCreate(User $user, Entity $entity, ScopeData $data): bool
@@ -51,7 +51,7 @@ class AdminOnlyChecker implements AccessChecker, AccessEntityCREDChecker
 
     public function checkEntityRead(User $user, Entity $entity, ScopeData $data): bool
     {
-        return $user->isAdmin();
+        return EffectiveAdmin::check($user);
     }
 
     public function checkEntityEdit(User $user, Entity $entity, ScopeData $data): bool
@@ -61,6 +61,6 @@ class AdminOnlyChecker implements AccessChecker, AccessEntityCREDChecker
 
     public function checkEntityDelete(User $user, Entity $entity, ScopeData $data): bool
     {
-        return $user->isAdmin();
+        return EffectiveAdmin::check($user);
     }
 }
