@@ -250,10 +250,34 @@
     };
 
     // ------------------------------------------------------------------
-    // Config loading (retries until the user is authenticated)
+    // Config loading (waits for the login when the user is not authenticated)
     // ------------------------------------------------------------------
 
     var attempts = 0;
+
+    var waitForLogin = function () {
+        var auth = window.mcPwaAuth;
+
+        // pwa-init.js reports the login. Without it, poll as before.
+        if (!auth) {
+            if (attempts < 40) {
+                window.setTimeout(load, 15000);
+            }
+
+            return;
+        }
+
+        // The login came before this answer: try once more.
+        if (auth.loggedIn) {
+            if (attempts < 3) {
+                window.setTimeout(load, 15000);
+            }
+
+            return;
+        }
+
+        window.addEventListener('mc-pwa:login', load, {once: true});
+    };
 
     var load = function () {
         attempts++;
@@ -261,10 +285,7 @@
         fetch(BASE + 'api/v1/McPwa/bottomBar', {credentials: 'same-origin'})
             .then(function (response) {
                 if (response.status === 401 || response.status === 403) {
-                    // Not logged in yet – retry later.
-                    if (attempts < 40) {
-                        window.setTimeout(load, 15000);
-                    }
+                    waitForLogin();
 
                     return null;
                 }

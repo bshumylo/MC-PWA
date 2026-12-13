@@ -4,6 +4,7 @@ namespace tests\unit\Espo\Modules\McPwa\Api;
 
 use Espo\Core\Api\Request;
 use Espo\Core\Exceptions\BadRequest;
+use Espo\Core\Exceptions\Conflict;
 use Espo\Core\Exceptions\Forbidden;
 use Espo\Core\Utils\Config;
 use Espo\Entities\User;
@@ -88,7 +89,7 @@ class PostSubscriptionTest extends TestCase
         // user's subscription by its endpoint.
         $entityManager = $this->createEntityManager(
             $row,
-            ['endpoint' => self::ENDPOINT, 'userId' => 'user-1']
+            ['endpointHash' => hash('sha256', self::ENDPOINT), 'userId' => 'user-1']
         );
         // Marking the row as deleted would keep the unique endpoint hash.
         $entityManager->expects($this->never())->method('removeEntity');
@@ -99,6 +100,82 @@ class PostSubscriptionTest extends TestCase
         $action = $this->createAction($this->createUser(false, null), $entityManager, $remover);
 
         $action->process($this->createRequest($this->createBody('unsubscribe')));
+    }
+
+    public function testSubscribeFindsTheBrowserByTheIndexedHash(): void
+    {
+        $row = $this->createStub(Entity::class);
+        $row->method('get')->willReturnCallback(fn (string $name) => $name === 'userId' ? 'user-1' : null);
+
+        // The endpoint column (text) has no index; the hash column has a unique index.
+        $entityManager = $this->createEntityManager($row, ['endpointHash' => hash('sha256', self::ENDPOINT)]);
+        $entityManager->expects($this->once())->method('saveEntity')->with($row);
+        $entityManager->expects($this->never())->method('createEntity');
+
+        $action = $this->createAction($this->createUser(false, null), $entityManager);
+
+        $action->process($this->createRequest($this->createBody('subscribe')));
+    }
+
+    public function testUnchangedRecentSubscriptionIsNotWrittenAgain(): void
+    {
+        $values = [
+            'userId' => 'user-1',
+            'publicKey' => str_repeat('A', 87),
+            'authKey' => str_repeat('B', 22),
+            'platform' => 'Android',
+            'userAgent' => null,
+            'modifiedAt' => gmdate('Y-m-d H:i:s', time() - 60),
+        ];
+
+        $row = $this->createStub(Entity::class);
+        $row->method('get')->willReturnCallback(fn (string $name) => $values[$name] ?? null);
+
+        // The browser sends its subscription on each page load.
+        $entityManager = $this->createEntityManager($row, ['endpointHash' => hash('sha256', self::ENDPOINT)]);
+        $entityManager->expects($this->never())->method('saveEntity');
+
+        $action = $this->createAction($this->createUser(false, null), $entityManager);
+
+        $action->process($this->createRequest($this->createBody('subscribe')));
+    }
+
+    public function testUnchangedOldSubscriptionIsWrittenAgain(): void
+    {
+        $values = [
+            'userId' => 'user-1',
+            'publicKey' => str_repeat('A', 87),
+            'authKey' => str_repeat('B', 22),
+            'platform' => 'Android',
+            'userAgent' => null,
+            'modifiedAt' => gmdate('Y-m-d H:i:s', time() - 13 * 3600),
+        ];
+
+        $row = $this->createStub(Entity::class);
+        $row->method('get')->willReturnCallback(fn (string $name) => $values[$name] ?? null);
+
+        // After 12 hours the record is saved again, so its date shows the browser is in use.
+        $entityManager = $this->createEntityManager($row, ['endpointHash' => hash('sha256', self::ENDPOINT)]);
+        $entityManager->expects($this->once())->method('saveEntity')->with($row);
+
+        $action = $this->createAction($this->createUser(false, null), $entityManager);
+
+        $action->process($this->createRequest($this->createBody('subscribe')));
+    }
+
+    public function testBrowserOfAnotherUserIsNotTakenOver(): void
+    {
+        $row = $this->createStub(Entity::class);
+        $row->method('get')->willReturnCallback(fn (string $name) => $name === 'userId' ? 'user-2' : null);
+
+        $entityManager = $this->createEntityManager($row, ['endpointHash' => hash('sha256', self::ENDPOINT)]);
+        $entityManager->expects($this->never())->method('saveEntity');
+
+        $action = $this->createAction($this->createUser(false, null), $entityManager);
+
+        $this->expectException(Conflict::class);
+
+        $action->process($this->createRequest($this->createBody('subscribe')));
     }
 
     public function testNewSubscriptionPurgesAMarkedRowWithTheSameEndpointFirst(): void

@@ -9,6 +9,7 @@ use Espo\Core\EntryPoint\Traits\NoAuth;
 use Espo\Core\FileStorage\Manager as FileStorageManager;
 use Espo\Core\Utils\Config;
 use Espo\Entities\Attachment;
+use Espo\Modules\McPwa\Classes\IconCache;
 use Espo\ORM\EntityManager;
 
 /**
@@ -31,12 +32,11 @@ class PwaIcon implements EntryPoint
     private const MAX_SIDE = 4096;
     private const MAX_PIXELS = 16000000;
 
-    private const CACHE_DIR = 'data/cache/mc-pwa';
-
     public function __construct(
         private Config $config,
         private EntityManager $entityManager,
         private FileStorageManager $fileStorageManager,
+        private IconCache $cache,
     ) {}
 
     public function run(Request $request, Response $response): void
@@ -51,7 +51,7 @@ class PwaIcon implements EntryPoint
 
         $content = $this->getAttachmentIcon('pwaIconId', $size, $maskable)
             ?? $this->getAttachmentIcon('companyLogoId', $size, $maskable)
-            ?? $this->generatePlaceholder($size);
+            ?? $this->getPlaceholder($size);
 
         $response->setHeader('X-Content-Type-Options', 'nosniff');
 
@@ -102,23 +102,23 @@ class PwaIcon implements EntryPoint
             return null;
         }
 
-        $cacheFile = self::CACHE_DIR . '/icon-' . sha1(implode('|', [
+        $key = implode('|', [
             $attachmentId,
             (string) $attachment->get('modifiedAt'),
             $size,
             (int) $maskable,
             (string) $this->config->get('pwaBackgroundColor'),
             (string) $this->config->get('pwaThemeColor'),
-        ])) . '.png';
+        ]);
 
-        if (is_file($cacheFile)) {
-            $cached = @file_get_contents($cacheFile);
+        return $this->cache->get($key, fn () => $this->resizeAttachment($attachment, $size, $maskable));
+    }
 
-            if ($cached !== false && $cached !== '') {
-                return $cached;
-            }
-        }
-
+    /**
+     * @param positive-int $size
+     */
+    private function resizeAttachment(Attachment $attachment, int $size, bool $maskable): ?string
+    {
         try {
             $source = $this->fileStorageManager->getContents($attachment);
         } catch (\Throwable) {
@@ -136,17 +136,25 @@ class PwaIcon implements EntryPoint
             return null;
         }
 
-        $png = $this->resizeToSquarePng($source, $size, $maskable);
+        return $this->resizeToSquarePng($source, $size, $maskable);
+    }
 
-        if ($png !== null) {
-            if (!is_dir(self::CACHE_DIR)) {
-                @mkdir(self::CACHE_DIR, 0775, true);
-            }
+    /**
+     * The placeholder is drawn once for each size, theme color and app name, then read from the cache.
+     *
+     * @param positive-int $size
+     */
+    private function getPlaceholder(int $size): ?string
+    {
+        $key = implode('|', [
+            'placeholder',
+            $size,
+            (string) $this->config->get('pwaThemeColor'),
+            (string) $this->config->get('pwaAppName'),
+            (string) $this->config->get('applicationName'),
+        ]);
 
-            @file_put_contents($cacheFile, $png, LOCK_EX);
-        }
-
-        return $png;
+        return $this->cache->get($key, fn () => $this->generatePlaceholder($size));
     }
 
     /**

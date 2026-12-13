@@ -10,6 +10,61 @@
 (function () {
     'use strict';
 
+    // ------------------------------------------------------------------
+    // 0. Login and logout
+    // ------------------------------------------------------------------
+
+    // The CRM calls App/user when the app starts with a session and when the user logs in,
+    // and App/destroyAuthToken on logout. The scripts of this extension wait for these
+    // events, so nothing is sent while the login page is open.
+    // window.mcPwaAuth is also read by pwa-bottom-bar.js.
+    var auth = window.mcPwaAuth;
+
+    if (!auth) {
+        auth = window.mcPwaAuth = {loggedIn: false, userId: null};
+
+        var openRequest = XMLHttpRequest.prototype.open;
+
+        XMLHttpRequest.prototype.open = function (method, url) {
+            try {
+                var path = String(url);
+
+                if (path.indexOf('App/destroyAuthToken') !== -1) {
+                    auth.loggedIn = false;
+                    auth.userId = null;
+
+                    window.dispatchEvent(new Event('mc-pwa:logout'));
+                } else if (/(^|\/)App\/user(\?|$)/.test(path)) {
+                    var xhr = this;
+
+                    xhr.addEventListener('load', function () {
+                        if (xhr.status !== 200) {
+                            return;
+                        }
+
+                        var userId = null;
+
+                        try {
+                            var data = xhr.responseType === 'json' ? xhr.response : JSON.parse(xhr.responseText);
+
+                            userId = (data && data.user && data.user.id) || null;
+                        } catch (e) {}
+
+                        auth.loggedIn = true;
+                        auth.userId = userId;
+
+                        // After the CRM's own handlers, which set the session cookie.
+                        window.setTimeout(function () {
+                            window.dispatchEvent(new Event('mc-pwa:login'));
+                        }, 0);
+                    });
+                }
+            } catch (e) {}
+
+            return openRequest.apply(this, arguments);
+        };
+    }
+
     if (!('serviceWorker' in navigator)) {
         return;
     }
@@ -42,6 +97,11 @@
     var config = null;
     var pushDone = false;
     var subscribeInProgress = false;
+    var retries = 0;
+    var subscribedUserId = null;
+
+    var MAX_RETRIES = 3;
+    var RETRY_DELAY = 60000;
 
     var isStandalone = function () {
         return window.matchMedia('(display-mode: standalone)').matches ||
@@ -186,6 +246,19 @@
         return true;
     };
 
+    // A network error or a server error is tried again a few times; a refusal (4xx) is not.
+    var retryLater = function (registration) {
+        if (retries >= MAX_RETRIES) {
+            return;
+        }
+
+        retries++;
+
+        window.setTimeout(function () {
+            subscribeToPush(registration);
+        }, RETRY_DELAY);
+    };
+
     var subscribeToPush = function (registration) {
         if (pushDone || subscribeInProgress) {
             return;
@@ -214,6 +287,8 @@
                     applicationServerKey: serverKey,
                 })
                 .then(function (subscription) {
+                    // Sent once per page load: the server re-creates its record if it was removed.
+                    // The server does not write an unchanged record again (see PostSubscription).
                     return postJson('McPwa/subscription', {
                         action: 'subscribe',
                         subscription: subscription.toJSON(),
@@ -222,9 +297,9 @@
                     });
                 })
                 .then(function (response) {
-                    if (response && response.ok) {
+                    if (response.ok) {
                         pushDone = true;
-                        LS.setItem('mcPwaSubscribedAt', String(Date.now()));
+                        subscribedUserId = auth.userId;
 
                         return;
                     }
@@ -232,8 +307,8 @@
                     // 409: the browser's subscription still belongs to the previous user of this
                     // device (their session ended without a logout). Drop it, so the device stops
                     // showing their notifications, and subscribe once more for the current user.
-                    // Only one immediate retry; after that the 20-second timer takes over.
-                    if (mayReplace && response && response.status === 409) {
+                    // Only one immediate retry; the next attempt comes with the next login or page load.
+                    if (mayReplace && response.status === 409) {
                         return registration.pushManager.getSubscription()
                             .then(function (old) {
                                 return old ? old.unsubscribe() : null;
@@ -243,8 +318,10 @@
                             });
                     }
 
-                    if (response) {
-                        console.warn('MC PWA: subscription rejected', response.status);
+                    console.warn('MC PWA: subscription rejected', response.status);
+
+                    if (response.status >= 500) {
+                        retryLater(registration);
                     }
                 });
         };
@@ -262,6 +339,8 @@
             })
             .catch(function (e) {
                 console.warn('MC PWA: push subscription failed', e);
+
+                retryLater(registration);
             })
             .finally(function () {
                 subscribeInProgress = false;
@@ -274,6 +353,8 @@
      */
     var unsubscribeOnLogout = function (registration) {
         pushDone = false;
+        retries = 0;
+        subscribedUserId = null;
 
         registration.pushManager.getSubscription()
             .then(function (subscription) {
@@ -301,19 +382,41 @@
             });
     };
 
-    var watchLogout = function (registration) {
-        // EspoCRM ends the session with POST App/destroyAuthToken.
-        var open = XMLHttpRequest.prototype.open;
+    var watchAuth = function (registration) {
+        window.addEventListener('mc-pwa:logout', function () {
+            unsubscribeOnLogout(registration);
+        });
 
-        XMLHttpRequest.prototype.open = function (method, url) {
-            try {
-                if (String(url).indexOf('App/destroyAuthToken') !== -1) {
-                    unsubscribeOnLogout(registration);
-                }
-            } catch (e) {}
+        window.addEventListener('mc-pwa:login', function () {
+            // Another user logged in on this page (the session ended without a logout).
+            if (auth.userId !== subscribedUserId) {
+                pushDone = false;
+                retries = 0;
+            }
 
-            return open.apply(this, arguments);
-        };
+            subscribeToPush(registration);
+        });
+
+        // The permission can also be given later in the browser's site settings.
+        if (navigator.permissions && navigator.permissions.query) {
+            navigator.permissions.query({name: 'notifications'})
+                .then(function (status) {
+                    status.addEventListener('change', function () {
+                        if (status.state === 'granted' && auth.loggedIn) {
+                            subscribeToPush(registration);
+                        }
+                    });
+                })
+                .catch(function () {});
+        }
+
+        // Normally the login event comes from App/user. If this script saw no such request,
+        // one late attempt keeps the subscription working (it fails while logged out).
+        window.setTimeout(function () {
+            if (!auth.loggedIn) {
+                subscribeToPush(registration);
+            }
+        }, 30000);
     };
 
     var requestPermissionOnGesture = function (registration) {
@@ -325,7 +428,9 @@
         }
 
         if (Notification.permission === 'granted') {
-            subscribeToPush(registration);
+            if (auth.loggedIn) {
+                subscribeToPush(registration);
+            }
 
             return;
         }
@@ -515,23 +620,7 @@
                     }
 
                     requestPermissionOnGesture(registration);
-                    watchLogout(registration);
-
-                    // Retry the subscription periodically: the user may log in
-                    // after page load, or permission may be granted later.
-                    var attempts = 0;
-
-                    var interval = window.setInterval(function () {
-                        attempts++;
-
-                        if (pushDone || attempts > 30) {
-                            window.clearInterval(interval);
-
-                            return;
-                        }
-
-                        subscribeToPush(registration);
-                    }, 20000);
+                    watchAuth(registration);
 
                     window.addEventListener('appinstalled', function () {
                         LS.removeItem('mcPwaStatsSentAt');

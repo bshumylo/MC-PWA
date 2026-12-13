@@ -5,6 +5,7 @@ namespace Espo\Modules\McPwa\Jobs;
 use Espo\Core\Job\JobDataLess;
 use Espo\Core\Utils\Config;
 use Espo\Core\Utils\Log;
+use Espo\Modules\McPwa\Classes\Push\EndpointHashBackfill;
 use Espo\Modules\McPwa\Classes\Push\SubscriptionRemover;
 use Espo\ORM\EntityManager;
 
@@ -12,7 +13,8 @@ use Espo\ORM\EntityManager;
  * Daily housekeeping:
  *  - removes subscriptions that keep failing (`pwaSubscriptionMaxFailures` consecutive failures, 0 = off);
  *  - removes anonymous installation records not seen for `pwaInstallationRetentionDays` days (0 = keep);
- *  - purges subscriptions that are only marked as deleted (see SubscriptionRemover).
+ *  - purges subscriptions that are only marked as deleted (see SubscriptionRemover);
+ *  - sets the endpoint hash on old subscriptions that have none (see EndpointHashBackfill).
  */
 class Cleanup implements JobDataLess
 {
@@ -24,6 +26,7 @@ class Cleanup implements JobDataLess
         private EntityManager $entityManager,
         private Log $log,
         private SubscriptionRemover $remover,
+        private EndpointHashBackfill $backfill,
     ) {}
 
     public function run(): void
@@ -45,6 +48,12 @@ class Cleanup implements JobDataLess
 
         if ($purged > 0) {
             $this->log->info("McPwa cleanup: purged $purged PwaSubscription record(s) marked as deleted.");
+        }
+
+        $hashed = $this->backfill->run();
+
+        if ($hashed > 0) {
+            $this->log->info("McPwa cleanup: set the endpoint hash on $hashed PwaSubscription record(s).");
         }
     }
 

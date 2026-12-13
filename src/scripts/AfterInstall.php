@@ -60,6 +60,31 @@ class AfterInstall
         $configWriter->save();
 
         $this->ensureScheduledJob($container);
+
+        $this->backfillEndpointHashes($container);
+    }
+
+    /**
+     * Old subscriptions (before 1.1) have no endpoint hash, and the lookup now uses the hash.
+     * The daily cleanup job does the same, so a failure here does not stop the install.
+     */
+    private function backfillEndpointHashes(Container $container): void
+    {
+        $class = 'Espo\\Modules\\McPwa\\Classes\\Push\\EndpointHashBackfill';
+
+        try {
+            if (!class_exists($class)) {
+                return;
+            }
+
+            $container->getByClass(InjectableFactory::class)->create($class)->run();
+        } catch (\Throwable $e) {
+            $container->getByClass(\Espo\Core\Utils\Log::class)
+                ->warning(
+                    'McPwa: endpoint hash backfill failed; the daily cleanup job tries again: ' . $e->getMessage(),
+                    ['exception' => $e]
+                );
+        }
     }
 
 
