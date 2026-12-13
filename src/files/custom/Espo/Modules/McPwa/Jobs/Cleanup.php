@@ -5,12 +5,14 @@ namespace Espo\Modules\McPwa\Jobs;
 use Espo\Core\Job\JobDataLess;
 use Espo\Core\Utils\Config;
 use Espo\Core\Utils\Log;
+use Espo\Modules\McPwa\Classes\Push\SubscriptionRemover;
 use Espo\ORM\EntityManager;
 
 /**
  * Daily housekeeping:
  *  - removes subscriptions that keep failing (`pwaSubscriptionMaxFailures` consecutive failures, 0 = off);
- *  - removes anonymous installation records not seen for `pwaInstallationRetentionDays` days (0 = keep).
+ *  - removes anonymous installation records not seen for `pwaInstallationRetentionDays` days (0 = keep);
+ *  - purges subscriptions that are only marked as deleted (see SubscriptionRemover).
  */
 class Cleanup implements JobDataLess
 {
@@ -21,6 +23,7 @@ class Cleanup implements JobDataLess
         private Config $config,
         private EntityManager $entityManager,
         private Log $log,
+        private SubscriptionRemover $remover,
     ) {}
 
     public function run(): void
@@ -36,6 +39,12 @@ class Cleanup implements JobDataLess
             $this->delete('PwaInstallation', [
                 'lastSeenAt<' => gmdate('Y-m-d H:i:s', time() - $retentionDays * 86400),
             ]);
+        }
+
+        $purged = $this->remover->purgeMarkedDeleted();
+
+        if ($purged > 0) {
+            $this->log->info("McPwa cleanup: purged $purged PwaSubscription record(s) marked as deleted.");
         }
     }
 

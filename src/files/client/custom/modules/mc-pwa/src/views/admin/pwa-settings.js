@@ -125,24 +125,11 @@ define(['views/settings/record/edit'], (Dep) => {
         actionTestPush() {
             this.disableButtons();
 
-            const base = window.location.pathname.replace(/[^/]*$/, '');
-
-            fetch(base + 'api/v1/McPwa/testPush', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                body: '{}',
+            // Espo.Ajax shows the server's error message (push disabled,
+            // "Please wait…", no access), the same as Rotate VAPID Keys.
+            Espo.Ajax.postRequest('McPwa/testPush', {}, {
+                headers: {'X-Requested-With': 'XMLHttpRequest'},
             })
-                .then(r => {
-                    if (!r.ok) {
-                        throw new Error('HTTP ' + r.status);
-                    }
-
-                    return r.json();
-                })
                 .then(response => {
                     this.enableButtons();
 
@@ -164,13 +151,16 @@ define(['views/settings/record/edit'], (Dep) => {
                         .replace('{sent}', sent)
                         .replace('{total}', total);
 
+                    if (sent < total) {
+                        // Per device: platform and status (sent, expired, error).
+                        console.warn('MC PWA test push results:', response.list);
+                    }
+
                     if (sent > 0) {
                         Espo.Ui.success(message);
                     } else {
                         Espo.Ui.error(message);
                     }
-
-                    console.log('MC PWA test push results:', response.list);
                 })
                 .catch(() => this.enableButtons());
         }

@@ -14,6 +14,7 @@ use Espo\Core\Utils\DateTime as DateTimeUtil;
 use Espo\Entities\User;
 use Espo\Modules\McPwa\Classes\Acl\EffectiveAdmin;
 use Espo\Modules\McPwa\Classes\Push\EndpointGuard;
+use Espo\Modules\McPwa\Classes\Push\SubscriptionRemover;
 use Espo\ORM\EntityManager;
 
 /**
@@ -29,6 +30,7 @@ class PostSubscription implements Action
         private Config $config,
         private EntityManager $entityManager,
         private User $user,
+        private SubscriptionRemover $remover,
     ) {}
 
     public function process(Request $request): Response
@@ -148,6 +150,9 @@ class PostSubscription implements Action
             throw new Forbidden('Subscription limit reached.');
         }
 
+        // A row marked as deleted still holds the unique endpoint hash.
+        $this->remover->purgeMarkedDeleted(hash('sha256', $endpoint));
+
         $this->entityManager->createEntity('PwaSubscription', [
             'name' => trim(($this->user->getUserName() ?? '') . ' / ' . ($platform ?? 'unknown')),
             'userId' => $userId,
@@ -175,7 +180,7 @@ class PostSubscription implements Action
             ->findOne();
 
         if ($subscription) {
-            $this->entityManager->removeEntity($subscription);
+            $this->remover->remove($subscription->getId());
         }
     }
 

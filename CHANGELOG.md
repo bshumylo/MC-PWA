@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+- Subscribing again with a browser whose old subscription was removed (logout, a deactivated user, an admin delete) could fail with a server error (500): removed subscriptions are now deleted from the database, and old rows that were only marked as deleted are cleaned up on the next subscribe and by the daily cleanup job.
+- *Send test push* in the admin UI now shows the server's error message when the test push fails.
+- iPhone Safari outside the installed app: the PWA client no longer stops at start when the browser has no notification support.
+
 ### Security
 - Administrator checks honour OAuth token scopes (EspoCRM 10.1+): a third-party OAuth client without the admin scope can no longer rotate the VAPID keys, read the push diagnostics or read and delete push subscriptions.
 - A scope-restricted OAuth token cannot register a push subscription, so it cannot receive the text of all notifications of the user.

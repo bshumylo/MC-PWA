@@ -48,6 +48,11 @@
             window.navigator.standalone === true;
     };
 
+    // On iPhone, Safari outside the installed app has no Notification API.
+    var notificationsSupported = function () {
+        return 'Notification' in window && 'PushManager' in window;
+    };
+
     var postJson = function (path, data) {
         return fetch(BASE + 'api/v1/' + path, {
             method: 'POST',
@@ -194,7 +199,7 @@
             return;
         }
 
-        if (!('PushManager' in window) || Notification.permission !== 'granted') {
+        if (!notificationsSupported() || Notification.permission !== 'granted') {
             return;
         }
 
@@ -237,6 +242,10 @@
                                 return subscribeAndSave(false);
                             });
                     }
+
+                    if (response) {
+                        console.warn('MC PWA: subscription rejected', response.status);
+                    }
                 });
         };
 
@@ -275,12 +284,21 @@
                 var json = subscription.toJSON();
 
                 return postJson('McPwa/subscription', {action: 'unsubscribe', subscription: json})
-                    .catch(function () {})
+                    .then(function (response) {
+                        if (response && !response.ok) {
+                            console.warn('MC PWA: logout unsubscribe rejected', response.status);
+                        }
+                    })
+                    .catch(function (e) {
+                        console.warn('MC PWA: logout unsubscribe failed', e);
+                    })
                     .then(function () {
                         return subscription.unsubscribe();
                     });
             })
-            .catch(function () {});
+            .catch(function (e) {
+                console.warn('MC PWA: logout unsubscribe failed', e);
+            });
     };
 
     var watchLogout = function (registration) {
@@ -302,7 +320,7 @@
         // Ask for the notification permission only inside the installed app
         // (standalone mode), on the first user gesture. Browsers require a
         // gesture; iOS enforces it strictly.
-        if (!config || !config.pushEnabled) {
+        if (!config || !config.pushEnabled || !notificationsSupported()) {
             return;
         }
 
@@ -525,7 +543,9 @@
                     }
                 });
             })
-            .catch(function () {});
+            .catch(function (e) {
+                console.warn('MC PWA: start failed.', e);
+            });
     };
 
     if (document.readyState === 'loading') {
