@@ -16,6 +16,9 @@
   - The second conversion of bottom bar buttons of the v1.0.x format, in the API and in the admin field. The installer converts them on upgrade, as before.
   - Empty placeholder files in the client folders.
 
+### Development
+- CI tests against the fixed EspoCRM release 10.1.6, not the moving `stable` branch.
+
 ### Fixed
 - Subscribing again with a browser whose old subscription was removed (logout, a deactivated user, an admin delete) could fail with a server error (500): removed subscriptions are now deleted from the database, and old rows that were only marked as deleted are cleaned up on the next subscribe and by the daily cleanup job.
 - *Send test push* in the admin UI now shows the server's error message when the test push fails.
