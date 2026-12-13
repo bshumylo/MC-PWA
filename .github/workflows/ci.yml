@@ -27,11 +27,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Checkout EspoCRM (stable)
+      # A fixed EspoCRM release, so that a new EspoCRM version cannot turn CI red on its own.
+      # To test a newer release, change ref here in a separate PR.
+      - name: Checkout EspoCRM 10.1.6
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: espocrm/espocrm
-          ref: stable
+          ref: '10.1.6'
           path: site
           fetch-depth: 1
           persist-credentials: false
