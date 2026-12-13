@@ -18,6 +18,7 @@
 
 ### Development
 - CI tests against the fixed EspoCRM release 10.1.6, not the moving `stable` branch.
+- `actions/setup-node` 7.2.0; in the release workflow the GitHub token is given only to the steps that need it.
 
 ### Fixed
 - Subscribing again with a browser whose old subscription was removed (logout, a deactivated user, an admin delete) could fail with a server error (500): removed subscriptions are now deleted from the database, and old rows that were only marked as deleted are cleaned up on the next subscribe and by the daily cleanup job.
@@ -33,9 +34,9 @@
 
 ### Changed
 - The *PWA Installations* and *Push Subscriptions* pages opened from the admin panel show the *Administration* breadcrumb.
-- The release ZIP is named after the repository: `mc-pwa-<version>.zip`.
 
 ### Development
+- The release workflow names the ZIP after the repository; `extension.json` has `packageName`.
 - Dependabot uses one shared configuration and skips major updates that are known to break the build.
 - Package metadata (`package.json` name, description, author, license) is the same as in the other MC extensions.
 
