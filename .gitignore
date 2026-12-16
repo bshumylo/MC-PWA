@@ -11,3 +11,6 @@
 /composer.phar
 /.idea/
 /.vscode/
+
+# Local passwords and settings
+.env
