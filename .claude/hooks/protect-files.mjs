@@ -10,8 +10,15 @@ try {
     process.exit(0);
 }
 
-const file = String(input?.tool_input?.file_path ?? '').replaceAll('\\', '/');
-if (!file) process.exit(0);
+const absolute = String(input?.tool_input?.file_path ?? '').replaceAll('\\', '/');
+if (!absolute) process.exit(0);
+
+// Match against the path inside the project, so a parent folder that happens
+// to be called "build" does not trigger the build/ rule.
+const root = String(process.env.CLAUDE_PROJECT_DIR ?? '').replaceAll('\\', '/').replace(/\/$/, '');
+const file = root && absolute.toLowerCase().startsWith(root.toLowerCase() + '/')
+    ? absolute.slice(root.length + 1)
+    : absolute;
 
 const respond = (decision, reason) => {
     process.stdout.write(JSON.stringify({
@@ -24,7 +31,7 @@ const respond = (decision, reason) => {
     process.exit(0);
 };
 
-if (/(^|\/)\.env(\.[^/]*)?$/.test(file)) {
+if (/(^|\/)\.env(\.(?!example$|sample$|dist$)[^/]*)?$/.test(file)) {
     respond('deny', 'Editing .env files is blocked: they hold local passwords.');
 }
 

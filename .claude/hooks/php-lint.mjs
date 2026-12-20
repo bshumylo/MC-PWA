@@ -1,8 +1,7 @@
 // PostToolUse hook: run `php -l` on an edited PHP file and report syntax errors
 // to Claude right away. Silent when PHP is not installed or the file is fine.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 
 let input = {};
 try {
