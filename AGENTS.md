@@ -34,7 +34,9 @@ A push to `main` that changes the version in `extension.json` publishes a releas
 
 ## Safety
 
-- Work on a branch and open a pull request to `main`.
+- Never push to `main` directly. Branch protection requires a pull request.
+- Work on a short branch from the latest `main`: `feature/<short-name>` for new features, `fix/<short-name>` for bug fixes, `docs/<short-name>` or `chore/<short-name>` for the rest. One branch, one purpose.
+- Open a pull request to `main`, get it reviewed, then merge. Delete the branch after the merge.
 - Ask the owner before you commit, merge or publish a release.
 - Never force-push to `main`, and never move or delete release tags.
 - Never commit `.env` files, passwords, tokens or customer data.
