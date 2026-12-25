@@ -85,23 +85,60 @@ class LegacyExtensionCleanupTest extends TestCase
         $this->assertSame(1, $cleanup->run($this->filesDir));
     }
 
-    public function testRecordWithForeignFilesIsKept(): void
+    public function testRecordWithForeignFilesIsRemovedButForeignFilesStay(): void
     {
-        $record = $this->createRecord('oldId2', true, ['custom/Espo/Modules/Other/x.php']);
+        $record = $this->createRecord('oldId2', true, [
+            'custom/Espo/Modules/Other/x.php',
+            'client/custom/modules/mc-pwa/old.js',
+        ]);
 
         $fileManager = $this->createMock(FileManager::class);
         $fileManager->method('getFileList')->willReturn([]);
-        $fileManager->expects($this->never())->method('remove');
+        $fileManager->expects($this->once())
+            ->method('remove')
+            ->with(['client/custom/modules/mc-pwa/old.js'], null, true)
+            ->willReturn(true);
+
+        $entityManager = $this->createEntityManager([$record]);
+        $entityManager->expects($this->once())->method('removeEntity')->with($record);
+
+        $log = $this->createMock(Log::class);
+        $log->expects($this->once())
+            ->method('error')
+            ->with($this->stringContains('custom/Espo/Modules/Other/x.php'));
+
+        $cleanup = new LegacyExtensionCleanup($entityManager, $fileManager, $log);
+
+        $this->assertSame(1, $cleanup->run($this->filesDir));
+    }
+
+    public function testBackslashPathsAreNormalized(): void
+    {
+        $this->assertSame(
+            ['client/custom/modules/mc-pwa/pwa-init.js'],
+            LegacyExtensionCleanup::normalizeFileList(['client\\custom\\modules\\mc-pwa\\pwa-init.js'])
+        );
+    }
+
+    public function testOrphanFileThatCannotBeDeletedStopsTheInstall(): void
+    {
+        $record = $this->createRecord('oldId5', true, ['client/custom/modules/mc-pwa/a.js']);
+
+        $fileManager = $this->createMock(FileManager::class);
+        $fileManager->method('getFileList')->willReturn([]);
+        $fileManager->expects($this->once())
+            ->method('remove')
+            ->willThrowException(new \RuntimeException('Permission denied'));
 
         $entityManager = $this->createEntityManager([$record]);
         $entityManager->expects($this->never())->method('removeEntity');
 
-        $log = $this->createMock(Log::class);
-        $log->expects($this->once())->method('warning');
+        $cleanup = new LegacyExtensionCleanup($entityManager, $fileManager, $this->createStub(Log::class));
 
-        $cleanup = new LegacyExtensionCleanup($entityManager, $fileManager, $log);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('could not delete the old files');
 
-        $this->assertSame(0, $cleanup->run($this->filesDir));
+        $cleanup->run($this->filesDir);
     }
 
     public function testWithoutPackageFilesNoFileIsDeletedButTheRecordIsRemoved(): void

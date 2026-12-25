@@ -17,10 +17,13 @@ use Espo\ORM\EntityManager;
  * which delete the push subscriptions, the settings and the VAPID keys.
  *
  * This class does what EspoCRM does in an ordinary upgrade. For each old record:
- * - it deletes the old files that the new version does not have;
- * - it deletes the stored package of the old version;
- * - it deletes the old record.
+ * - it deletes the old files that the new version does not have (only inside the extension folders);
+ * - it deletes the old record;
+ * - it deletes the stored package of the old version, with its uninstall scripts.
  * The data of the extension (subscriptions, settings, keys) stays.
+ *
+ * If an old file cannot be deleted, it throws an error. The installer then restores the files
+ * that the new version replaced. It does not restore database changes or deleted old files.
  */
 class LegacyExtensionCleanup
 {
@@ -61,30 +64,29 @@ class LegacyExtensionCleanup
             $id = (string) $record->getId();
             $fileList = self::normalizeFileList($record->get('fileList'));
 
-            if (!self::isOwnFileList($fileList)) {
-                $this->log->warning(
-                    "PWA: the extension record '" . self::LEGACY_NAME . "' ($id) has files outside " .
-                    "the folders of this extension. It was not changed. Check it in Administration > Extensions."
+            // Files outside the extension folders are never deleted. The record is removed anyway:
+            // an installed "MC PWA" record must not stay, because its uninstall would delete
+            // the files and the data of the new version.
+            $foreignList = array_values(array_filter($fileList, fn ($file) => !self::isOwnFile($file)));
+
+            if ($foreignList !== []) {
+                $this->log->error(
+                    "PWA: the old extension record '" . self::LEGACY_NAME . "' ($id) lists files outside " .
+                    "the folders of this extension. They were not deleted: " . implode(', ', $foreignList)
                 );
-
-                continue;
             }
 
-            if ($record->get('isInstalled') && $newFileList !== null) {
-                $orphanList = self::getOrphanFileList($fileList, $newFileList);
-
-                if ($orphanList !== []) {
-                    // Throws an error if a file cannot be deleted; the installer then reverts the install.
-                    $this->fileManager->remove($orphanList, null, true);
-                }
+            if ($record->get('isInstalled')) {
+                $this->removeOrphanFiles($id, array_values(array_diff($fileList, $foreignList)), $newFileList);
             }
-
-            $this->removePackageFiles($id);
 
             // As EspoCRM does in an upgrade: mark the old version as uninstalled, then delete the record.
             $record->set('isInstalled', false);
             $this->entityManager->saveEntity($record);
             $this->entityManager->removeEntity($record);
+
+            // Not critical, so after the record is gone.
+            $this->removePackageFiles($id);
 
             $this->log->info("PWA: removed the old extension record '" . self::LEGACY_NAME . "' ($id).");
 
@@ -110,7 +112,7 @@ class LegacyExtensionCleanup
 
     public static function isOwnFile(string $file): bool
     {
-        if (str_contains($file, '..') || str_contains($file, '\\')) {
+        if (str_contains($file, '..')) {
             return false;
         }
 
@@ -144,7 +146,53 @@ class LegacyExtensionCleanup
             return [];
         }
 
-        return array_values(array_filter($value, 'is_string'));
+        $list = array_values(array_filter($value, 'is_string'));
+
+        // A record saved on a Windows host can use backslashes.
+        return array_map(fn ($file) => str_replace('\\', '/', $file), $list);
+    }
+
+    /**
+     * Deletes the old files that the new package does not have. Throws an error if a file stays;
+     * the installer then stops (see AfterInstall).
+     *
+     * @param string[] $ownFileList
+     * @param ?string[] $newFileList
+     */
+    private function removeOrphanFiles(string $id, array $ownFileList, ?array $newFileList): void
+    {
+        if ($newFileList === null) {
+            $this->log->warning(
+                "PWA: the package files were not found; the old files of record ($id) that the new " .
+                "version does not have were not deleted: " . implode(', ', $ownFileList)
+            );
+
+            return;
+        }
+
+        $orphanList = self::getOrphanFileList($ownFileList, $newFileList);
+
+        if ($orphanList === []) {
+            return;
+        }
+
+        try {
+            $this->fileManager->remove($orphanList, null, true);
+        } catch (\Throwable $e) {
+            throw new \RuntimeException(
+                "PWA: could not delete the old files of '" . self::LEGACY_NAME . "' ($id): " . $e->getMessage(),
+                0,
+                $e
+            );
+        }
+
+        $leftList = array_values(array_filter($orphanList, fn ($file) => is_file($file)));
+
+        if ($leftList !== []) {
+            throw new \RuntimeException(
+                "PWA: could not delete the old files of '" . self::LEGACY_NAME . "' ($id): " . implode(', ', $leftList)
+            );
+        }
     }
 
     /**
@@ -153,8 +201,6 @@ class LegacyExtensionCleanup
     private function getNewFileList(?string $newFilesDir): ?array
     {
         if ($newFilesDir === null || !is_dir($newFilesDir)) {
-            $this->log->warning('PWA: the package files were not found; old files are not deleted.');
-
             return null;
         }
 
@@ -170,7 +216,10 @@ class LegacyExtensionCleanup
      */
     private function removePackageFiles(string $id): void
     {
-        if (!preg_match('/^[a-zA-Z0-9]+$/', $id)) {
+        // Default IDs are alphanumeric; UUID IDs also have hyphens.
+        if (!preg_match('/^[a-zA-Z0-9-]+$/', $id)) {
+            $this->log->warning("PWA: unexpected extension record ID ($id); its old package files were not deleted.");
+
             return;
         }
 

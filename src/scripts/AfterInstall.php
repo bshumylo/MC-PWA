@@ -71,7 +71,8 @@ class AfterInstall
      * The extension was named "MC PWA" up to 1.3.4. EspoCRM installs 1.4.0 ("PWA") as a new
      * extension and keeps the old record. The old record is removed here, so nobody can
      * uninstall it later: that would delete the files and the data of the new version.
-     * An error stops the install, and the installer restores the previous files.
+     * If an old file cannot be deleted, the install stops and the installer restores the files that
+     * 1.4.0 replaced. It does not restore database changes; installing 1.4.0 again finishes the job.
      */
     private function removeLegacyExtensionRecords(Container $container): void
     {
@@ -104,7 +105,7 @@ class AfterInstall
         } catch (\Throwable $e) {
             $container->getByClass(\Espo\Core\Utils\Log::class)
                 ->warning(
-                    'McPwa: endpoint hash backfill failed; the daily cleanup job tries again: ' . $e->getMessage(),
+                    'PWA: endpoint hash backfill failed; the daily cleanup job tries again: ' . $e->getMessage(),
                     ['exception' => $e]
                 );
         }
