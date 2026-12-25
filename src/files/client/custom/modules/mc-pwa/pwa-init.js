@@ -162,7 +162,7 @@
         return navigator.serviceWorker
             .register(entryUrl('pwaServiceWorker'), {scope: BASE})
             .catch(function (e) {
-                console.warn('MC PWA: SW registration failed', e);
+                console.warn('PWA: SW registration failed', e);
 
                 return null;
             });
@@ -318,7 +318,7 @@
                             });
                     }
 
-                    console.warn('MC PWA: subscription rejected', response.status);
+                    console.warn('PWA: subscription rejected', response.status);
 
                     if (response.status >= 500) {
                         retryLater(registration);
@@ -338,7 +338,7 @@
                 return subscribeAndSave(true);
             })
             .catch(function (e) {
-                console.warn('MC PWA: push subscription failed', e);
+                console.warn('PWA: push subscription failed', e);
 
                 retryLater(registration);
             })
@@ -367,18 +367,18 @@
                 return postJson('McPwa/subscription', {action: 'unsubscribe', subscription: json})
                     .then(function (response) {
                         if (response && !response.ok) {
-                            console.warn('MC PWA: logout unsubscribe rejected', response.status);
+                            console.warn('PWA: logout unsubscribe rejected', response.status);
                         }
                     })
                     .catch(function (e) {
-                        console.warn('MC PWA: logout unsubscribe failed', e);
+                        console.warn('PWA: logout unsubscribe failed', e);
                     })
                     .then(function () {
                         return subscription.unsubscribe();
                     });
             })
             .catch(function (e) {
-                console.warn('MC PWA: logout unsubscribe failed', e);
+                console.warn('PWA: logout unsubscribe failed', e);
             });
     };
 
@@ -633,7 +633,7 @@
                 });
             })
             .catch(function (e) {
-                console.warn('MC PWA: start failed.', e);
+                console.warn('PWA: start failed.', e);
             });
     };
 

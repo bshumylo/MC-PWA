@@ -1,8 +1,8 @@
 {
     "options": {
         "job": {
-            "McPwaSendReminderPush": "MC PWA: Push-нагадування",
-            "McPwaCleanup": "MC PWA: Очищення"
+            "McPwaSendReminderPush": "PWA: Push-нагадування",
+            "McPwaCleanup": "PWA: Очищення"
         }
     }
 }

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 1.4.0
+
+### Changed
+- The extension is named **PWA**, not "MC PWA", in Administration → Extensions. The repository name stays MC-PWA.
+  - EspoCRM finds the installed version by its name, so it installs 1.4.0 as a new extension. The installer now removes the old record "MC PWA", its stored package and the old files that 1.4.0 does not have. Without this step, uninstalling "MC PWA" later would delete the files and the data of the new version.
+  - Install 1.4.0 over the old version. Do not uninstall "MC PWA" first: that deletes the push subscriptions, the settings and the push keys.
+- The scheduled jobs are named "PWA: Reminder Push" and "PWA: Cleanup". Jobs with the old default names are renamed on upgrade; a name that an admin changed stays.
+- Browser console messages start with "PWA:".
+
 ### Development
 - Build tools: `espo-extension-tools` 0.5.0 and updated npm build dependencies. The extension package is the same. Building now needs Node.js 22.18 or later.
 
