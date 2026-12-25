@@ -22,6 +22,19 @@ name: Release
 #     the template builds build/<name>-<version>.zip;
 #   - without package.json: manifest.json, files/ and scripts/ (when present),
 #     LICENSE and README.md are zipped.
+#
+# Update notifications in EspoCRM (optional):
+#   - EspoCRM reads "checkVersionUrl" from the manifest at install. Once a day it
+#     requests <checkVersionUrl>release/latest/?name=<extension name> and expects
+#     HTTP 200 (no redirects) with JSON {"version": "<x.y.z>"}. Administration then
+#     shows a notification when that version is newer than the installed one.
+#   - Set "checkVersionUrl" in the version file to the repository's GitHub Pages
+#     address, for example https://<owner>.github.io/<Repository-Name>/ (in the
+#     ext-template layout build.js copies it into the manifest).
+#   - Settings -> Pages -> Source must be "GitHub Actions".
+#   - After the release, the "pages" job publishes release/latest/index.html with
+#     the version of main and checks the address as EspoCRM requests it. It runs
+#     only on main and only when "checkVersionUrl" is set. It commits nothing.
 
 on:
   push:
@@ -32,8 +45,7 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: release
@@ -42,6 +54,12 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      name: ${{ steps.version.outputs.name }}
+      check_version_url: ${{ steps.version.outputs.check_version_url }}
     # GH_TOKEN can write to the repository. It is set only on the steps that
     # call `gh`, so third-party build code (npm ci, node build) cannot read it.
     env:
@@ -76,8 +94,16 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match the $version_file version $version"
             exit 1
           fi
+          check_version_url=$(jq -r '.checkVersionUrl // empty' "$version_file")
+          if [ -n "$check_version_url" ] && ! [[ "$check_version_url" =~ ^https://[^[:space:]]+$ ]]; then
+            echo "::error::checkVersionUrl in $version_file must be an https:// address: $check_version_url"
+            exit 1
+          fi
+          name=$(jq -r .name "$version_file")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "check_version_url=$check_version_url" >> "$GITHUB_OUTPUT"
 
       - name: Skip if the release exists
         id: exists
@@ -102,6 +128,7 @@ jobs:
         if: steps.exists.outputs.exists == 'false'
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          CHECK_VERSION_URL: ${{ steps.version.outputs.check_version_url }}
         run: |
           set -euo pipefail
           # The ZIP is always named after the repository: MC-Team-Board -> mc-team-board-<version>.zip
@@ -127,6 +154,12 @@ jobs:
             done
             zip -rq "$zip_path" "${parts[@]}"
           fi
+          # EspoCRM takes checkVersionUrl only from the manifest in the ZIP.
+          zip_url=$(unzip -p "$zip_path" manifest.json | jq -r '.checkVersionUrl // empty')
+          if [ "$zip_url" != "$CHECK_VERSION_URL" ]; then
+            echo "::error::checkVersionUrl in the ZIP manifest ('$zip_url') differs from the version file ('$CHECK_VERSION_URL')"
+            exit 1
+          fi
           unzip -l "$zip_path" | tail -n 1
           sha256sum "$zip_path" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "zip=$zip_path" >> "$GITHUB_OUTPUT"
@@ -146,3 +179,56 @@ jobs:
             --title "$TAG" \
             --notes "SHA-256 of $(basename "$ZIP"): \`$SHA256\`" \
             --generate-notes
+
+  # Publishes the version for the EspoCRM update check. The job has no
+  # repository write access and runs no code from the repository.
+  pages:
+    needs: release
+    if: github.ref == 'refs/heads/main' && needs.release.outputs.check_version_url != ''
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Write release/latest
+        run: |
+          set -euo pipefail
+          mkdir -p _site/release/latest
+          jq -n --arg version "$VERSION" '{version: $version}' > _site/release/latest/index.html
+          cat _site/release/latest/index.html
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      # The same request as EspoCRM: no redirects, HTTP 200, JSON with the version.
+      - name: Check the address that EspoCRM requests
+        env:
+          CHECK_VERSION_URL: ${{ needs.release.outputs.check_version_url }}
+          NAME: ${{ needs.release.outputs.name }}
+        run: |
+          set -euo pipefail
+          base="${CHECK_VERSION_URL%/}/"
+          url="${base}release/latest/?name=$(jq -rn --arg n "$NAME" '$n|@uri')"
+          echo "$url"
+          for attempt in $(seq 1 20); do
+            code=$(curl -sS --proto '=https' --max-redirs 0 -o response.json -w '%{http_code}' "$url" || true)
+            if [ "$code" = "200" ] && [ "$(jq -r '.version // empty' response.json 2>/dev/null)" = "$VERSION" ]; then
+              echo "OK: HTTP 200, version $VERSION"
+              exit 0
+            fi
+            echo "Attempt $attempt: HTTP $code"
+            sleep 15
+          done
+          echo "::error::$url does not return HTTP 200 with version $VERSION. Check that checkVersionUrl is the exact GitHub Pages address (no redirect)."
+          head -c 300 response.json || true
+          exit 1

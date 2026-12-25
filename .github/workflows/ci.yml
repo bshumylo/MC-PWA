@@ -98,3 +98,9 @@ jobs:
           version=$(node -p "require('./extension.json').version")
           test -f "build/mc-pwa-$version.zip"
           unzip -l "build/mc-pwa-$version.zip" | tail -n 3
+          # EspoCRM reads checkVersionUrl (update notifications) only from the manifest in the ZIP.
+          expected=$(jq -r '.checkVersionUrl // empty' extension.json)
+          actual=$(unzip -p "build/mc-pwa-$version.zip" manifest.json | jq -r '.checkVersionUrl // empty')
+          test -n "$expected"
+          test "$actual" = "$expected"
+          echo "Manifest checkVersionUrl: $actual"
