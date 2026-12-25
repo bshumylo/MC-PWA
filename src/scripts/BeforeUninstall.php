@@ -9,8 +9,17 @@ use Espo\ORM\EntityManager;
  */
 class BeforeUninstall
 {
-    public function run(Container $container): void
+    /**
+     * @param array<string, mixed> $params
+     */
+    public function run(Container $container, array $params = []): void
     {
+        // On an upgrade EspoCRM runs this script of the installed version with isUpgrade = true.
+        // The data must stay then: the new version keeps using it.
+        if (!empty($params['isUpgrade'])) {
+            return;
+        }
+
         $entityManager = $container->getByClass(EntityManager::class);
 
         // Push subscriptions (user link, push endpoint, keys) and installation statistics.

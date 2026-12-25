@@ -142,7 +142,7 @@ class SendReminderPush implements JobDataLess
                     JSON_UNESCAPED_UNICODE
                 );
             } catch (\Throwable $e) {
-                $this->log->warning('McPwa: reminder payload failed: ' . $e->getMessage());
+                $this->log->warning('PWA: reminder payload failed: ' . $e->getMessage());
 
                 continue;
             }

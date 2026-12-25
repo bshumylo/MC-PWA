@@ -60,7 +60,7 @@ class PostRotateVapid implements Action
             $this->entityManager->getQueryBuilder()->delete()->from('PwaSubscription')->build()
         );
 
-        $this->log->notice('McPwa: VAPID keys rotated.', [
+        $this->log->notice('PWA: VAPID keys rotated.', [
             'userId' => $this->user->getId(),
             'removedSubscriptions' => $removed,
         ]);

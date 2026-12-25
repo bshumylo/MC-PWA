@@ -43,14 +43,14 @@ class Dispatcher
                 $payload
             );
         } catch (ExpiredSubscriptionException) {
-            $this->log->info('McPwa: subscription ' . $subscription->getId() . ' expired, deleted.');
+            $this->log->info('PWA: subscription ' . $subscription->getId() . ' expired, deleted.');
 
             $this->remover->remove($subscription->getId());
 
             return self::EXPIRED;
         } catch (Throwable $e) {
             $this->log->warning(
-                'McPwa: push failed for subscription ' . $subscription->getId() . ': ' . $e->getMessage()
+                'PWA: push failed for subscription ' . $subscription->getId() . ': ' . $e->getMessage()
             );
 
             $this->markFailure($subscription, $e->getMessage());
@@ -103,7 +103,7 @@ class Dispatcher
         try {
             $this->entityManager->saveEntity($subscription, ['silent' => true, 'skipHooks' => true]);
         } catch (Throwable $e) {
-            $this->log->warning('McPwa: cannot store the delivery state: ' . $e->getMessage());
+            $this->log->warning('PWA: cannot store the delivery state: ' . $e->getMessage());
         }
     }
 }

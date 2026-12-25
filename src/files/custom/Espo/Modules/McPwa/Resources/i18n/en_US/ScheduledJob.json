@@ -1,8 +1,8 @@
 {
     "options": {
         "job": {
-            "McPwaSendReminderPush": "MC PWA: Reminder Push",
-            "McPwaCleanup": "MC PWA: Cleanup"
+            "McPwaSendReminderPush": "PWA: Reminder Push",
+            "McPwaCleanup": "PWA: Cleanup"
         }
     }
 }

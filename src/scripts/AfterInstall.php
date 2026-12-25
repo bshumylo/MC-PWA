@@ -6,7 +6,8 @@ use Espo\Core\Utils\Config;
 use Espo\Core\Utils\Config\ConfigWriter;
 
 /**
- * MC PWA: generates VAPID keys (if absent) and sets default parameters.
+ * PWA: generates VAPID keys (if absent) and sets default parameters.
+ * Since 1.4.0 it also removes the old extension record "MC PWA" (see LegacyExtensionCleanup).
  */
 class AfterInstall
 {
@@ -62,6 +63,29 @@ class AfterInstall
         $this->ensureScheduledJob($container);
 
         $this->backfillEndpointHashes($container);
+
+        $this->removeLegacyExtensionRecords($container);
+    }
+
+    /**
+     * The extension was named "MC PWA" up to 1.3.4. EspoCRM installs 1.4.0 ("PWA") as a new
+     * extension and keeps the old record. The old record is removed here, so nobody can
+     * uninstall it later: that would delete the files and the data of the new version.
+     * If an old file cannot be deleted, the install stops and the installer restores the files that
+     * 1.4.0 replaced. It does not restore database changes; installing 1.4.0 again finishes the job.
+     */
+    private function removeLegacyExtensionRecords(Container $container): void
+    {
+        $class = 'Espo\\Modules\\McPwa\\Classes\\Install\\LegacyExtensionCleanup';
+
+        if (!class_exists($class)) {
+            throw new \RuntimeException('PWA: the class LegacyExtensionCleanup is missing. The package is broken.');
+        }
+
+        // This script runs from the unpacked package: <package>/scripts/AfterInstall.php.
+        $newFilesDir = dirname(__DIR__) . '/files';
+
+        $container->getByClass(InjectableFactory::class)->create($class)->run($newFilesDir);
     }
 
     /**
@@ -81,7 +105,7 @@ class AfterInstall
         } catch (\Throwable $e) {
             $container->getByClass(\Espo\Core\Utils\Log::class)
                 ->warning(
-                    'McPwa: endpoint hash backfill failed; the daily cleanup job tries again: ' . $e->getMessage(),
+                    'PWA: endpoint hash backfill failed; the daily cleanup job tries again: ' . $e->getMessage(),
                     ['exception' => $e]
                 );
         }
@@ -145,24 +169,30 @@ class AfterInstall
 
     /**
      * Creates the scheduled jobs of the extension that are absent: the every-minute reminder push
-     * and the daily cleanup.
+     * and the daily cleanup. Renames the existing jobs that still have the old default name.
      */
     private function ensureScheduledJob(Container $container): void
     {
         $entityManager = $container->getByClass(\Espo\ORM\EntityManager::class);
 
         $jobs = [
-            'McPwaSendReminderPush' => ['MC PWA: Reminder Push', '* * * * *'],
-            'McPwaCleanup' => ['MC PWA: Cleanup', '30 3 * * *'],
+            'McPwaSendReminderPush' => ['PWA: Reminder Push', '* * * * *', 'MC PWA: Reminder Push'],
+            'McPwaCleanup' => ['PWA: Cleanup', '30 3 * * *', 'MC PWA: Cleanup'],
         ];
 
-        foreach ($jobs as $job => [$name, $scheduling]) {
+        foreach ($jobs as $job => [$name, $scheduling, $legacyName]) {
             $existing = $entityManager
                 ->getRDBRepository('ScheduledJob')
                 ->where(['job' => $job])
                 ->findOne();
 
             if ($existing) {
+                // Up to 1.3.4 the jobs were named "MC PWA: ...". A name that an admin changed stays.
+                if ($existing->get('name') === $legacyName) {
+                    $existing->set('name', $name);
+                    $entityManager->saveEntity($existing);
+                }
+
                 continue;
             }
 
