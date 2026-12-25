@@ -35,6 +35,9 @@ name: Release
 #   - After the release, the "pages" job publishes release/latest/index.html with
 #     the version of main and checks the address as EspoCRM requests it. It runs
 #     only on main and only when "checkVersionUrl" is set. It commits nothing.
+#   - The deploy replaces the whole Pages site of the repository.
+#   - A release from a tag push alone does not update Pages: run the workflow
+#     on main after it.
 
 on:
   push:
@@ -99,7 +102,14 @@ jobs:
             echo "::error::checkVersionUrl in $version_file must be an https:// address: $check_version_url"
             exit 1
           fi
-          name=$(jq -r .name "$version_file")
+          name=$(jq -r '.name // empty' "$version_file")
+          if [ -z "$name" ] || [[ "$name" == *[[:cntrl:]]* ]]; then
+            echo "::error::Invalid name in $version_file"
+            exit 1
+          fi
+          if [ -z "$check_version_url" ]; then
+            echo "::notice::No checkVersionUrl in $version_file: EspoCRM update notifications and the Pages publish are off."
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
@@ -198,6 +208,7 @@ jobs:
       - name: Write release/latest
         run: |
           set -euo pipefail
+          test -n "$VERSION"
           mkdir -p _site/release/latest
           jq -n --arg version "$VERSION" '{version: $version}' > _site/release/latest/index.html
           cat _site/release/latest/index.html
@@ -215,12 +226,21 @@ jobs:
         env:
           CHECK_VERSION_URL: ${{ needs.release.outputs.check_version_url }}
           NAME: ${{ needs.release.outputs.name }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           set -euo pipefail
+          test -n "$VERSION"
           base="${CHECK_VERSION_URL%/}/"
+          # checkVersionUrl must be the Pages site that this job deployed (for example, not copied from another repository).
+          site="${PAGE_URL%/}/"
+          if [ -z "$PAGE_URL" ] || [ "${base,,}" != "${site,,}" ]; then
+            echo "::error::checkVersionUrl ($CHECK_VERSION_URL) is not the Pages address of this repository ($PAGE_URL)"
+            exit 1
+          fi
           url="${base}release/latest/?name=$(jq -rn --arg n "$NAME" '$n|@uri')"
           echo "$url"
-          for attempt in $(seq 1 20); do
+          # Pages can serve the old file from its cache for up to 10 minutes.
+          for attempt in $(seq 1 48); do
             code=$(curl -sS --proto '=https' --max-redirs 0 -o response.json -w '%{http_code}' "$url" || true)
             if [ "$code" = "200" ] && [ "$(jq -r '.version // empty' response.json 2>/dev/null)" = "$VERSION" ]; then
               echo "OK: HTTP 200, version $VERSION"

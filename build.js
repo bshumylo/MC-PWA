@@ -2,6 +2,8 @@ import {buildGeneral} from 'espo-extension-tools';
 import AdmZip from 'adm-zip';
 import fs from 'node:fs';
 
+const startedAt = Date.now();
+
 buildGeneral();
 
 // espo-extension-tools writes manifest.json itself and copies only a fixed list of keys.
@@ -11,20 +13,37 @@ buildGeneral();
 // the build fails, because then the process stops with an error.
 if (process.argv.includes('--extension')) {
     process.once('beforeExit', () => {
+        const extension = JSON.parse(fs.readFileSync('extension.json', 'utf8'));
+        const zipPath = getZipPath(extension);
+
         try {
-            addCheckVersionUrl();
+            addCheckVersionUrl(extension, zipPath);
         } catch (e) {
             console.error(`Could not add checkVersionUrl to the manifest: ${e.message}`);
+            // Do not leave a ZIP that looks complete but never checks for updates.
+            fs.rmSync(zipPath, {force: true});
             process.exitCode = 1;
         }
     });
 }
 
-function addCheckVersionUrl() {
-    const extension = JSON.parse(fs.readFileSync('extension.json', 'utf8'));
+// The same file name as espo-extension-tools builds: McPwa -> build/mc-pwa-<version>.zip
+function getZipPath(extension) {
+    const packageFile = fs.existsSync('test-package.json') ? 'test-package.json' : 'package.json';
+    const version = JSON.parse(fs.readFileSync(packageFile, 'utf8')).version;
+    const packageName = (extension.packageName ?? extension.module)
+        .replace(/([a-z])([A-Z])/g, '$1-$2')
+        .toLowerCase();
+
+    return `build/${packageName}-${version}.zip`;
+}
+
+function addCheckVersionUrl(extension, zipPath) {
     const url = extension.checkVersionUrl;
 
     if (!url) {
+        console.log('Manifest: no checkVersionUrl, EspoCRM will not check this extension for new versions.');
+
         return;
     }
 
@@ -32,15 +51,12 @@ function addCheckVersionUrl() {
         throw new Error('"checkVersionUrl" in extension.json must start with https://');
     }
 
-    const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
-    // The same file name as espo-extension-tools builds: McPwa -> mc-pwa-<version>.zip
-    const packageName = (extension.packageName ?? extension.module)
-        .replace(/([a-z])([A-Z])/g, '$1-$2')
-        .toLowerCase();
-    const zipPath = `build/${packageName}-${version}.zip`;
-
     if (!fs.existsSync(zipPath)) {
         throw new Error(`${zipPath} was not found`);
+    }
+
+    if (fs.statSync(zipPath).mtimeMs < startedAt) {
+        throw new Error(`${zipPath} is from an earlier build`);
     }
 
     const zip = new AdmZip(zipPath);
