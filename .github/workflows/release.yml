@@ -241,7 +241,7 @@ jobs:
           echo "$url"
           # Pages can serve the old file from its cache for up to 10 minutes.
           for attempt in $(seq 1 48); do
-            code=$(curl -sS --proto '=https' --max-redirs 0 -o response.json -w '%{http_code}' "$url" || true)
+            code=$(curl -sS --proto '=https' --max-redirs 0 --max-time 20 -o response.json -w '%{http_code}' "$url" || true)
             if [ "$code" = "200" ] && [ "$(jq -r '.version // empty' response.json 2>/dev/null)" = "$VERSION" ]; then
               echo "OK: HTTP 200, version $VERSION"
               exit 0
