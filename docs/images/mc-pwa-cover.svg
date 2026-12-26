@@ -3,7 +3,7 @@
     Source of mc-pwa-cover.png (README cover and GitHub social preview).
     Size: 1280x640 (GitHub social preview standard, 2:1).
     Font: Inter (https://rsms.me/inter/). Render with the Inter font installed.
-    Render: python3 -m pip install resvg-py, then
+    Render (run in docs/images/): python3 -m pip install resvg-py, then
       python3 -c "import resvg_py; open('mc-pwa-cover.png','wb').write(bytes(resvg_py.svg_to_bytes(svg_path='mc-pwa-cover.svg')))"
   -->
   <defs>
