@@ -1,6 +1,6 @@
 {
   "name": "mc-pwa",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Installable mobile/desktop app with notifications, shortcuts and anonymous statistics.",
   "scripts": {
     "sa": "vendor/bin/phpstan",
@@ -19,6 +19,7 @@
   "author": "bshumylo",
   "license": "AGPL-3.0-or-later",
   "dependencies": {
+    "adm-zip": "^0.6.1",
     "espo-extension-tools": "github:espocrm/extension-tools#0.5.0",
     "fs-extra": "^11.4.1"
   },
