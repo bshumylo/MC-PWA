@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <!--
+    Source of mc-pwa-cover.png (README cover and GitHub social preview).
+    Size: 1280x640 (GitHub social preview standard, 2:1).
+    Font: Inter (https://rsms.me/inter/). Render with the Inter font installed.
+    Render: python3 -m pip install resvg-py, then
+      python3 -c "import resvg_py; open('mc-pwa-cover.png','wb').write(bytes(resvg_py.svg_to_bytes(svg_path='mc-pwa-cover.svg')))"
+  -->
+  <defs>
+    <style>
+      .txt { font-family: Inter, "Segoe UI", Arial, sans-serif; fill: #1f2329; }
+      .title { font-size: 116px; font-weight: 800; letter-spacing: -1px; }
+      .sub { font-size: 46px; font-weight: 600; }
+      .label { font-size: 34px; font-weight: 600; text-anchor: middle; }
+      .card { fill: #ffffff; stroke: #dfe2e6; stroke-width: 2.5; }
+      .ln { fill: none; stroke: #1f2329; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+      .ln-w { fill: #ffffff; stroke: #1f2329; stroke-width: 7; stroke-linejoin: round; }
+      .ln-s { fill: none; stroke: #1f2329; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+      .blue { fill: #3b78c4; }
+      .blue-ln { fill: none; stroke: #3b78c4; stroke-width: 6.5; stroke-linecap: round; stroke-linejoin: round; }
+      .grey-ln { fill: none; stroke: #cdd0d5; stroke-width: 11; stroke-linecap: round; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="640" fill="#f1f3f6"/>
+
+  <text class="txt title" x="60" y="150">PWA</text>
+  <text class="txt sub" x="64" y="218">An installable app for EspoCRM</text>
+
+  <!-- Card 1: Installable app -->
+  <rect class="card" x="52" y="258" width="376" height="332" rx="22"/>
+  <g transform="translate(240 380)">
+    <rect class="ln-w" x="-72" y="-75" width="172" height="128" rx="10"/>
+    <rect x="-68.5" y="28" width="165" height="21.5" fill="#d3d6db"/>
+    <path class="ln" d="M-72 28 H100"/>
+    <path class="ln" d="M14 53 L10 78 M-12 80 H40"/>
+    <rect class="blue" x="12" y="-50" width="46" height="46" rx="8"/>
+    <rect class="ln-w" x="-118" y="-28" width="66" height="124" rx="12"/>
+    <path class="ln" d="M-97 -13 H-73"/>
+    <rect class="blue" x="-106" y="16" width="42" height="42" rx="7"/>
+    <circle cx="88" cy="50" r="44" fill="#3b78c4" stroke="#ffffff" stroke-width="7"/>
+    <path d="M88 27 V57 M75 45 L88 58 L101 45 M68 56 V67 H108 V56" fill="none" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text class="txt label" x="240" y="548">Installable app</text>
+
+  <!-- Card 2: Push notifications -->
+  <rect class="card" x="452" y="258" width="376" height="332" rx="22"/>
+  <g transform="translate(640 409)">
+    <circle class="blue-ln" cx="0" cy="-108" r="8"/>
+    <path class="blue-ln" d="M-46 -16 C-32 -30 -35 -50 -35 -64 C-35 -87 -20 -100 0 -100 C20 -100 35 -87 35 -64 C35 -50 32 -30 46 -16 Z"/>
+    <path class="blue-ln" d="M-14 -16 A14 14 0 0 0 14 -16"/>
+    <path class="blue-ln" d="M-58 -84 Q-71 -60 -58 -36 M-75 -95 Q-95 -60 -75 -25"/>
+    <path class="blue-ln" d="M58 -84 Q71 -60 58 -36 M75 -95 Q95 -60 75 -25"/>
+    <rect class="ln-w" x="-102" y="13" width="204" height="66" rx="12"/>
+    <rect class="blue" x="-86" y="27" width="38" height="38" rx="6"/>
+    <path class="grey-ln" d="M-30 37 H82 M-30 56 H40"/>
+  </g>
+  <text class="txt label" x="640" y="548">Push notifications</text>
+
+  <!-- Card 3: Bottom navigation -->
+  <rect class="card" x="852" y="258" width="376" height="332" rx="22"/>
+  <g transform="translate(1040 395)">
+    <path class="ln" d="M-95 -95 V45 Q-95 85 -55 85 H55 Q95 85 95 45 V-95"/>
+    <rect x="-84" y="-5" width="168" height="58" rx="14" fill="#ffffff" stroke="#1f2329" stroke-width="5"/>
+    <path class="ln" d="M-26 69 H26" stroke-width="6"/>
+    <!-- home -->
+    <path class="blue" d="M-73 23 L-60 11 L-47 23 H-50 V36 H-56 V29 H-64 V36 H-70 V23 Z" stroke="#3b78c4" stroke-width="2" stroke-linejoin="round"/>
+    <!-- search -->
+    <circle class="ln-s" cx="-22" cy="22" r="8"/>
+    <path class="ln-s" d="M-16 28 L-10 34"/>
+    <!-- calendar -->
+    <rect class="ln-s" x="10" y="14" width="21" height="20" rx="3"/>
+    <path class="ln-s" d="M15 10 V17 M26 10 V17"/>
+    <!-- person -->
+    <circle class="ln-s" cx="60" cy="18" r="6"/>
+    <path class="ln-s" d="M49 35 Q49 26 60 26 Q71 26 71 35 Z"/>
+  </g>
+  <text class="txt label" x="1040" y="548">Bottom navigation</text>
+</svg>

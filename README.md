@@ -6,7 +6,7 @@ English · [Українська](README.uk.md)
 
 Version **1.4.0** · EspoCRM **≥ 10.0.0** · PHP **≥ 8.3** · AGPL-3.0
 
-<img width="1200" alt="MC PWA features: installable app, push notifications, and bottom navigation" src="docs/images/mc-pwa-cover.png" />
+<img width="1200" alt="PWA features: installable app, push notifications, and bottom navigation" src="docs/images/mc-pwa-cover.png" />
 
 In EspoCRM the extension is named **PWA** (since 1.4.0; before it was "MC PWA").
 
